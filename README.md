@@ -100,6 +100,7 @@ npm run dev
   agente na sua mesa. O estado vem do fim do transcript de cada sessão: lendo arquivos → Núcleo de dados,
   comandos → Terminais, web → Uplink, editando/pensando na mesa, subagentes como drones, âmbar quando espera
   permissão nos chats do Jarvis. Só acompanha enquanto a tela está aberta; 30 fps em foco, 2 fps fora.
+  O botão Demonstração mostra agentes fictícios se movendo (só na interface, sem chamar o Claude).
 - **Arquivos entregues** (`src/main/files.ts`, `FileCards.tsx`): arquivos que o Claude entrega aparecem na conversa
   com prévia — imagem, vídeo e áudio (com avanço via Range), PDF, texto/código — e botões Abrir/Finder. Vale para o
   `SendUserFile` do Claude Desktop (histórico) e para a ferramenta `enviar_arquivo` do servidor MCP do Jarvis (os

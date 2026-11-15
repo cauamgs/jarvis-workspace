@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { NavRequest, OpsAgent, OpsState } from '@shared/types'
 import { timeAgo } from '../../lib'
+import { createDemo, stepDemo } from './demo'
 
 /**
  * Centro de operações: planta holográfica vista de cima. Cada workspace é uma sala, cada sessão ativa
@@ -147,7 +148,10 @@ function route(L: Layout, from: Pt, to: Pt, toRoom?: Room): Pt[] {
 }
 
 export function OfficeView({ onNavigate }: { onNavigate: (req: NavRequest) => void }): React.JSX.Element {
-  const [agents, setAgents] = useState<OpsAgent[]>([])
+  const [real, setAgents] = useState<OpsAgent[]>([])
+  /** Modo demonstração: agentes fictícios no lugar das sessões reais. */
+  const [demo, setDemo] = useState<OpsAgent[] | null>(null)
+  const agents = demo ?? real
   const [hover, setHover] = useState<string | null>(null)
   const [tip, setTip] = useState<{ x: number; y: number } | null>(null)
   const wrapRef = useRef<HTMLDivElement>(null)
@@ -166,6 +170,16 @@ export function OfficeView({ onNavigate }: { onNavigate: (req: NavRequest) => vo
       window.jarvis.opsWatch(false)
     }
   }, [])
+
+  useEffect(() => {
+    if (!demo) return
+    const t = setInterval(() => setDemo((d) => (d ? stepDemo(d) : d)), 400)
+    return () => clearInterval(t)
+  }, [demo !== null]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const open = (id: string): void => {
+    if (!demo) onNavigate({ type: 'session', id })
+  }
 
   // Laço de animação (30 fps; quase parado com a janela fora de foco).
   useEffect(() => {
@@ -288,9 +302,13 @@ export function OfficeView({ onNavigate }: { onNavigate: (req: NavRequest) => vo
       <section className="panel">
         <div className="panel-header">
           Centro de operações
+          {demo && <span className="ops-demo-tag">DEMONSTRAÇÃO</span>}
           <span className="count">
             {String(active).padStart(2, '0')} ATIVOS · {String(agents.length).padStart(2, '0')} AGENTES
           </span>
+          <button className={`btn sm${demo ? ' primary' : ''}`} onClick={() => setDemo((d) => (d ? null : createDemo()))}>
+            {demo ? '■ Sair da demonstração' : '▶ Demonstração'}
+          </button>
         </div>
         <div className="ops-legend">
           {ORDER.filter((s) => s !== 'delegating').map((s) => (
@@ -316,15 +334,18 @@ export function OfficeView({ onNavigate }: { onNavigate: (req: NavRequest) => vo
           }}
           onClick={(e) => {
             const id = hit(e)
-            if (id) onNavigate({ type: 'session', id })
+            if (id) open(id)
           }}
           style={{ cursor: hover ? 'pointer' : 'default' }}
         >
           <canvas ref={canvasRef} />
           {agents.length === 0 && (
-            <div className="ops-empty">
+            <div className="ops-empty" style={{ pointerEvents: 'auto' }}>
               <h2>ESCRITÓRIO VAZIO</h2>
               <p>Nenhuma sessão do Claude ativa nos últimos 20 minutos. Quando uma sessão trabalhar — no Jarvis, no terminal ou no Claude Desktop — o agente aparece aqui.</p>
+              <p style={{ marginTop: 14 }}>
+                <button className="btn" onClick={() => setDemo(createDemo())}>▶ Ver demonstração</button>
+              </p>
             </div>
           )}
           {hovered && tip && (
@@ -335,7 +356,7 @@ export function OfficeView({ onNavigate }: { onNavigate: (req: NavRequest) => vo
                 ● {STATE[hovered.state].label}{hovered.subagents ? ` · ${hovered.subagents} subagente(s)` : ''} · há {timeAgo(hovered.since).replace(/^agora$/, 'instantes')}
               </div>
               {hovered.detail && <div className="d">{hovered.detail}</div>}
-              <div className="h">Clique para abrir a sessão</div>
+              <div className="h">{demo ? 'Agente de demonstração' : 'Clique para abrir a sessão'}</div>
             </div>
           )}
         </div>
@@ -353,7 +374,7 @@ export function OfficeView({ onNavigate }: { onNavigate: (req: NavRequest) => vo
               className={`ops-row${hover === a.id ? ' on' : ''}`}
               onMouseEnter={() => setHover(a.id)}
               onMouseLeave={() => setHover(null)}
-              onClick={() => onNavigate({ type: 'session', id: a.id })}
+              onClick={() => open(a.id)}
             >
               <span className={`ops-dot${['idle', 'done'].includes(a.state) ? '' : ' live'}`} style={{ background: STATE[a.state].color, color: STATE[a.state].color }} />
               <div className="ops-row-main">
