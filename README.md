@@ -95,6 +95,11 @@ npm run dev
 - **Automação do Mac** (`src/main/automation.ts`): abrir apps, Atalhos do macOS, volume, aparência, dormir a
   tela e rotinas com vários passos, disparadas pela busca, por voz ou pelo módulo Automação.
 
+- **Centro de operações** (`src/main/ops.ts`, `components/ops/OfficeView.tsx`): planta holográfica onde cada
+  workspace é uma sala e cada sessão ativa do Claude (Jarvis, terminal ou Desktop, ativa nos últimos 20 min) é um
+  agente na sua mesa. O estado vem do fim do transcript de cada sessão: lendo arquivos → Núcleo de dados,
+  comandos → Terminais, web → Uplink, editando/pensando na mesa, subagentes como drones, âmbar quando espera
+  permissão nos chats do Jarvis. Só acompanha enquanto a tela está aberta; 30 fps em foco, 2 fps fora.
 - **Arquivos entregues** (`src/main/files.ts`, `FileCards.tsx`): arquivos que o Claude entrega aparecem na conversa
   com prévia — imagem, vídeo e áudio (com avanço via Range), PDF, texto/código — e botões Abrir/Finder. Vale para o
   `SendUserFile` do Claude Desktop (histórico) e para a ferramenta `enviar_arquivo` do servidor MCP do Jarvis (os

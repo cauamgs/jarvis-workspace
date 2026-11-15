@@ -16,6 +16,7 @@ import { ProjectsView } from './components/projects/ProjectsView'
 import { AutomationView } from './components/automation/AutomationView'
 import { MemoryView } from './components/memory/MemoryView'
 import { LabView } from './components/lab/LabView'
+import { OfficeView } from './components/ops/OfficeView'
 import { SummaryModal } from './components/SummaryModal'
 import { inWorkspace, uuid } from './lib'
 
@@ -252,6 +253,7 @@ export default function App(): React.JSX.Element {
           {module === 'system' && <SystemView />}
           {module === 'automation' && <AutomationView />}
           {module === 'lab' && <LabView />}
+          {module === 'ops' && <OfficeView onNavigate={(req) => void navRef.current(req)} />}
           {module === 'memory' && (
             <MemoryView
               sessions={all}

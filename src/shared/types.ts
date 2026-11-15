@@ -303,7 +303,7 @@ export type NavRequest =
   | { type: 'session'; id: string; send?: string; voice?: boolean }
   | { type: 'workspace'; id: string }
   | { type: 'new'; cwd: string; workspaceId?: string; text?: string; voice?: boolean }
-  | { type: 'module'; id: 'sessions' | 'system' | 'projects' | 'automation' | 'memory' | 'lab' }
+  | { type: 'module'; id: 'sessions' | 'system' | 'projects' | 'automation' | 'memory' | 'lab' | 'ops' }
   | { type: 'search'; query: string }
   | { type: 'project'; path: string }
 
@@ -418,6 +418,30 @@ export interface DeliveredFile {
   mtime?: number
 }
 
+// ---------- centro de operações ----------
+
+export type OpsState = 'idle' | 'thinking' | 'reading' | 'editing' | 'running' | 'web' | 'delegating' | 'waiting' | 'done'
+
+export interface OpsAgent {
+  id: string
+  title: string
+  projectName: string
+  source: 'desktop' | 'cli'
+  workspaceId?: string
+  workspaceName?: string
+  color?: string
+  state: OpsState
+  /** Última ação (arquivo, comando, trecho da resposta). */
+  detail: string
+  tool?: string
+  /** Desde quando está neste estado. */
+  since: number
+  lastEventAt: number
+  subagents: number
+  live: boolean
+  inJarvis: boolean
+}
+
 export interface JarvisApi {
   listSessions(): Promise<SessionInfo[]>
   getTranscript(sessionId: string): Promise<TranscriptMessage[]>
@@ -525,6 +549,9 @@ export interface JarvisApi {
   fileReveal(path: string): void
   /** URL para exibir um arquivo entregue (imagem, vídeo, áudio, PDF). */
   fileUrl(path: string): string
+  opsWatch(on: boolean): void
+  opsSnapshot(): Promise<OpsAgent[]>
+  onOps(cb: (agents: OpsAgent[]) => void): () => void
   labServers(): Promise<McpServerEntry[]>
   labTools(id: string): Promise<{ ok: boolean; tools?: McpToolInfo[]; instructions?: string; error?: string }>
   labCall(id: string, tool: string, args: Record<string, unknown>): Promise<McpCallResult>

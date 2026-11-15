@@ -17,6 +17,7 @@ import { SummaryStore } from './summary'
 import { McpBridge } from './mcp'
 import { McpLab } from './mcpLab'
 import * as files from './files'
+import { OpsTracker } from './ops'
 import type { McpServerConfig } from '@anthropic-ai/claude-agent-sdk'
 import type {
   ChatEvent,
@@ -84,6 +85,13 @@ const lab = new McpLab(() => {
 /** Últimas chamadas ao servidor MCP do Jarvis (mais recentes primeiro). */
 const activity: McpActivity[] = []
 const chats = new ChatManager(onChatEvent, chatExtras)
+const ops = new OpsTracker({
+  sessions: () => sessions,
+  workspaces: () => store.list(),
+  jarvisChats: () => new Set(chats.active()),
+  pendingPermission: (id) => !!pending.get(id)?.size,
+  emit: (agents) => win?.webContents.send('ops:update', agents)
+})
 const palette = new Palette(() => !!win?.isVisible())
 const tray = new JarvisTray({
   state: () => ({
@@ -437,6 +445,9 @@ function registerIpc(): void {
   ipcMain.on('file:open', (_e, p: string) => files.isAllowed(p) && void shell.openPath(p))
   ipcMain.on('file:reveal', (_e, p: string) => files.isAllowed(p) && shell.showItemInFolder(p))
 
+  ipcMain.on('ops:watch', (_e, on: boolean) => ops.setActive(on))
+  ipcMain.handle('ops:snapshot', () => ops.snapshot())
+
   ipcMain.handle('lab:servers', () => lab.servers(sessions.map((s) => s.projectPath).filter(Boolean)))
   ipcMain.handle('lab:tools', (_e, id: string) => lab.tools(id))
   ipcMain.handle('lab:call', (_e, id: string, tool: string, args: Record<string, unknown>) => lab.call(id, tool, args))
@@ -485,6 +496,7 @@ app.on('before-quit', () => {
   void indexer.persist()
   void search.persist()
   lab.closeAll()
+  ops.setActive(false)
   bridge.stop()
 })
 

@@ -1,7 +1,8 @@
-export type ModuleId = 'sessions' | 'memory' | 'system' | 'projects' | 'automation' | 'lab'
+export type ModuleId = 'sessions' | 'ops' | 'memory' | 'system' | 'projects' | 'automation' | 'lab'
 
 const MODULES: { id: ModuleId | 'projects'; icon: string; label: string; soon?: boolean }[] = [
   { id: 'sessions', icon: '◈', label: 'Sessões' },
+  { id: 'ops', icon: '⌬', label: 'Operações' },
   { id: 'memory', icon: '❖', label: 'Memória' },
   { id: 'lab', icon: '⚗', label: 'Lab MCP' },
   { id: 'system', icon: '◔', label: 'Sistema' },
