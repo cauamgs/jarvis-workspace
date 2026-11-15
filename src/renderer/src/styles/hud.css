@@ -1536,4 +1536,3 @@ video.deliv-media { cursor: default; width: 100%; }
 .ops-row-main .s { font-size: 13px; color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 1px; }
 .ops-row-main .s b { font-weight: 500; }
 .ops-row-main .m { font-family: var(--font-mono); font-size: 10.5px; color: var(--text-faint); margin-top: 3px; }
-.ops-demo-tag { font-family: var(--font-mono); font-size: 9.5px; letter-spacing: 0.16em; color: var(--amber); border: 1px solid rgba(255, 182, 39, 0.5); padding: 1px 6px; text-shadow: none; }
