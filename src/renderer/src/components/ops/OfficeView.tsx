@@ -116,8 +116,9 @@ function goalOf(a: OpsAgent, L: Layout, slot: number): { key: string; pt: Pt; ro
   const st = STATION_OF[a.state]
   if (st) {
     const s = L.stations.get(st)!
-    const off = ((slot % 5) - 2) * 26
-    return { key: `st:${st}`, pt: { x: s.x + off, y: s.y - s.h / 2 - 30 } }
+    // Até 3 lado a lado (centro, esquerda, direita); os seguintes numa fileira acima.
+    const off = [0, -1, 1][slot % 3] * Math.min(105, s.w / 2)
+    return { key: `st:${st}`, pt: { x: s.x + off, y: s.y - s.h / 2 - 30 - Math.floor(slot / 3) * 38 } }
   }
   const room = L.rooms.find((r) => r.desks.has(a.id))!
   const d = room.desks.get(a.id)!

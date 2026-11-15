@@ -25,7 +25,13 @@ interface Tracked {
   pending: Map<string, string>
   /** Começou a ler no meio do arquivo: a primeira linha pode estar cortada. */
   fresh: boolean
+  /** Última ação concluída — continua visível por alguns segundos (ações rápidas sumiriam entre leituras). */
+  recent?: { state: OpsState; detail: string; tool?: string; endedAt: number }
 }
+
+/** Tempo mínimo que uma ação fica na tela, para o agente chegar à estação. */
+const LINGER_MS = 3000
+const ACTION: OpsState[] = ['reading', 'editing', 'running', 'web']
 
 function stateFor(tool: string): OpsState {
   if (/^(Read|Grep|Glob|NotebookRead|LS)$/.test(tool) || /__(buscar_conversas|ler_conversa|memoria_workspace|contexto_projeto|quem_alterou)$/.test(tool))
@@ -150,6 +156,7 @@ export class OpsTracker {
     const at = Date.parse(d.timestamp) || Date.now()
     const content = d.message?.content
     const set = (state: OpsState, detail: string, tool?: string): void => {
+      if (ACTION.includes(t.state) && state !== t.state) t.recent = { state: t.state, detail: t.detail, tool: t.tool, endedAt: Date.now() }
       if (state !== t.state) t.since = at
       t.state = state
       t.detail = detail
@@ -179,11 +186,16 @@ export class OpsTracker {
     } else if (d.type === 'user') {
       if (Array.isArray(content) && content.some((c: any) => c?.type === 'tool_result')) {
         for (const c of content) if (c?.type === 'tool_result') t.pending.delete(c.tool_use_id)
+        // Ação recusada ou com erro não fica "rodando" na tela.
+        const failed = content.some((c: any) => c?.type === 'tool_result' && c.is_error)
         // Ainda há ferramentas rodando (ex.: subagentes em paralelo) → mantém; senão o modelo volta a pensar.
         if (t.pending.size) {
           const [, name] = [...t.pending].pop()!
           set(stateFor(name), t.detail, name)
-        } else set('thinking', 'analisando o resultado')
+        } else {
+          set('thinking', 'analisando o resultado')
+          if (failed) t.recent = undefined
+        }
       } else {
         const txt = typeof content === 'string' ? content : Array.isArray(content) ? content.find((c: any) => c?.type === 'text')?.text ?? '' : ''
         if (txt && !/^<(local-command|command-|system-reminder)/.test(txt)) {
@@ -204,6 +216,10 @@ export class OpsTracker {
       if (!t) continue
       let state = t.state
       let detail = t.detail
+      if (state === 'thinking' && t.recent && now - t.recent.endedAt < LINGER_MS) {
+        state = t.recent.state
+        detail = t.recent.detail
+      }
       if (this.ctx.pendingPermission(s.id)) {
         state = 'waiting'
         detail = 'aguardando sua permissão'
@@ -221,7 +237,7 @@ export class OpsTracker {
         color: ws?.color,
         state,
         detail: state === 'idle' ? '' : detail,
-        tool: t.tool,
+        tool: state === t.state ? t.tool : t.recent?.tool,
         since: t.since,
         lastEventAt: t.lastEventAt,
         subagents: [...t.pending.values()].filter((n) => n === 'Agent' || n === 'Task').length,
