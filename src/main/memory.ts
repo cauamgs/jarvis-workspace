@@ -2,6 +2,7 @@ import { promises as fs } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { MemoryFile, SessionInfo, Workspace } from '@shared/types'
+import { writeFileAtomic } from './fsutil'
 
 /**
  * Memória dos workspaces: um caderno em Markdown por workspace, guardado pelo Jarvis
@@ -9,6 +10,9 @@ import type { MemoryFile, SessionInfo, Workspace } from '@shared/types'
  * memórias automáticas em ~/.claude/projects/<projeto>/memory) é só lido, nunca alterado.
  */
 export class MemoryStore {
+  /** Acréscimos em fila por caderno: duas notas ao mesmo tempo não se sobrescrevem. */
+  private appends = new Map<string, Promise<void>>()
+
   constructor(private dir: string) {}
 
   private file(wsId: string): string {
@@ -21,16 +25,19 @@ export class MemoryStore {
 
   async set(wsId: string, text: string): Promise<void> {
     await fs.mkdir(this.dir, { recursive: true })
-    const tmp = this.file(wsId) + '.tmp'
-    await fs.writeFile(tmp, text)
-    await fs.rename(tmp, this.file(wsId))
+    await writeFileAtomic(this.file(wsId), text)
   }
 
   /** Acrescenta uma nota datada ao fim do caderno. */
-  async append(wsId: string, note: string, author = 'Claude'): Promise<void> {
-    const current = (await this.get(wsId)).trimEnd()
-    const stamp = new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
-    await this.set(wsId, `${current ? current + '\n\n' : ''}- ${note.trim()} _(${author}, ${stamp})_\n`)
+  append(wsId: string, note: string, author = 'Claude'): Promise<void> {
+    const run = async (): Promise<void> => {
+      const current = (await this.get(wsId)).trimEnd()
+      const stamp = new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
+      await this.set(wsId, `${current ? current + '\n\n' : ''}- ${note.trim()} _(${author}, ${stamp})_\n`)
+    }
+    const next = (this.appends.get(wsId) ?? Promise.resolve()).catch(() => undefined).then(run)
+    this.appends.set(wsId, next)
+    return next
   }
 
   async remove(wsId: string): Promise<void> {

@@ -1,5 +1,5 @@
-import { promises as fs } from 'node:fs'
 import type { Workspace } from '@shared/types'
+import { readJsonSafe, writeFileAtomic } from './fsutil'
 
 /** Workspaces do Jarvis — guardados só aqui, apenas referenciando IDs de sessão. */
 export class WorkspaceStore {
@@ -10,13 +10,9 @@ export class WorkspaceStore {
   constructor(private file: string) {}
 
   async load(): Promise<void> {
-    try {
-      const data = JSON.parse(await fs.readFile(this.file, 'utf8'))
-      this.workspaces = data.workspaces ?? []
-      this.sessionTitles = data.titles ?? {}
-    } catch {
-      this.workspaces = []
-    }
+    const data = await readJsonSafe<{ workspaces?: Workspace[]; titles?: Record<string, string> }>(this.file)
+    this.workspaces = data?.workspaces ?? []
+    this.sessionTitles = data?.titles ?? {}
   }
 
   list(): Workspace[] {
@@ -60,8 +56,6 @@ export class WorkspaceStore {
   }
 
   private async flush(): Promise<void> {
-    const tmp = this.file + '.tmp'
-    await fs.writeFile(tmp, JSON.stringify({ version: 1, workspaces: this.workspaces, titles: this.sessionTitles }, null, 2))
-    await fs.rename(tmp, this.file)
+    await writeFileAtomic(this.file, JSON.stringify({ version: 1, workspaces: this.workspaces, titles: this.sessionTitles }, null, 2))
   }
 }

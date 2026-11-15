@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { shell } from 'electron'
 import type { AppEntry, AutoAction, AutoResult, Routine } from '@shared/types'
 import { loginShellEnv } from './shellEnv'
+import { readJsonSafe, writeFileAtomic } from './fsutil'
 
 /**
  * Automação do Mac: abrir apps, rodar Atalhos do macOS, ações do sistema e rotinas
@@ -120,11 +121,7 @@ export class RoutineStore {
   constructor(private file: string) {}
 
   async load(): Promise<void> {
-    try {
-      this.routines = JSON.parse(await fs.readFile(this.file, 'utf8')).routines ?? []
-    } catch {
-      this.routines = []
-    }
+    this.routines = (await readJsonSafe<{ routines?: Routine[] }>(this.file))?.routines ?? []
   }
 
   list(): Routine[] {
@@ -146,8 +143,6 @@ export class RoutineStore {
   }
 
   private async flush(): Promise<void> {
-    const tmp = this.file + '.tmp'
-    await fs.writeFile(tmp, JSON.stringify({ version: 1, routines: this.routines }, null, 2))
-    await fs.rename(tmp, this.file)
+    await writeFileAtomic(this.file, JSON.stringify({ version: 1, routines: this.routines }, null, 2))
   }
 }

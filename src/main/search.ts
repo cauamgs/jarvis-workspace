@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import type { ContextMessage, SearchHit } from '@shared/types'
 import { foldPattern, queryTerms } from '@shared/text'
+import { writeFileAtomic } from './fsutil'
 
 /**
  * Índice de texto de todas as conversas: só o que foi dito (pedidos, respostas e um resumo de cada
@@ -126,9 +127,7 @@ export class SearchIndex {
     for (const id of ids) {
       const s = this.byId.get(id)
       if (!s) continue
-      const tmp = join(this.dir, id + '.json.tmp')
-      await fs.writeFile(tmp, JSON.stringify(s))
-      await fs.rename(tmp, join(this.dir, id + '.json'))
+      await writeFileAtomic(join(this.dir, id + '.json'), JSON.stringify(s))
     }
   }
 
