@@ -1,5 +1,6 @@
 import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Notification, protocol, shell } from 'electron'
-import { mkdirSync, promises as fsp, watch, type FSWatcher } from 'node:fs'
+import { mkdirSync, promises as fsp, watch, writeFileSync, type FSWatcher } from 'node:fs'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { ChatManager, forkSession, renameSession } from './chat'
 import { LIVE_DIR, PROJECTS_DIR, readTranscript, SessionIndexer } from './indexer'
@@ -38,6 +39,26 @@ import type {
 protocol.registerSchemesAsPrivileged([
   { scheme: 'jarvis-file', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }
 ])
+
+// No Wayland os atalhos globais só chegam ao app pelo portal GlobalShortcuts (xdg-desktop-portal);
+// sem esta flag o Electron "registra" o atalho, mas o GNOME nunca o entrega.
+app.commandLine.appendSwitch('enable-features', 'GlobalShortcutsPortal')
+// O portal só aceita apps com um .desktop instalado (o .deb instala jarvis-workspace.desktop). No `npm run dev`
+// usamos um .desktop próprio e oculto, para o atalho global funcionar sem interferir no app instalado.
+if (!app.isPackaged) {
+  const id = 'jarvis-workspace-dev.desktop'
+  const dir = join(process.env.XDG_DATA_HOME || join(homedir(), '.local', 'share'), 'applications')
+  try {
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(
+      join(dir, id),
+      `[Desktop Entry]\nType=Application\nName=Jarvis WorkSpace (dev)\nExec=${process.execPath}\nIcon=${join(__dirname, '../../resources/icon.png')}\nNoDisplay=true\n`
+    )
+    process.env.CHROME_DESKTOP = id
+  } catch {
+    /* sem o .desktop o app funciona, só sem o atalho global */
+  }
+}
 
 let win: BrowserWindow | null = null
 let quitting = false

@@ -55,7 +55,8 @@ npm run dev
 
 - **Dados** (workspaces, rotinas, memória, índice): `~/.config/Jarvis WorkSpace/`
   (na versão de desenvolvimento: `~/.config/Jarvis WorkSpace (dev)/`).
-- **Busca rápida:** **Ctrl+Shift+J** de qualquer lugar. Se o atalho não responder, veja "Problemas comuns".
+- **Busca rápida:** **Ctrl+Shift+J** de qualquer lugar. Na primeira vez o GNOME mostra um diálogo pedindo para
+  autorizar o atalho do Jarvis: confirme. Se o atalho não responder, veja "Problemas comuns".
 - **Central de projetos** procura repositórios Git na home (`~/projeto` e `~/pasta/projeto`), na pasta de
   documentos (`~/Documentos` ou `~/Documents`), em `~/Projects` e `~/Projetos` (até 3 níveis), além das
   pastas das sessões do Claude.
@@ -69,7 +70,7 @@ npm run dev
 | `npm run dev` ou o app instalado fecham com erro de *sandbox* / `chrome-sandbox` | O Ubuntu 24.04+ restringe *user namespaces* (AppArmor). O .deb instala o perfil `/etc/apparmor.d/jarvis-workspace`; confira com `sudo aa-status \| grep jarvis`. O `npm run dev` já roda o Electron com `--noSandbox` (ver `package.json`) |
 | "Não encontrei o `claude` no seu PATH" no chat | Instale o Claude Code CLI e confirme `claude --version` num terminal novo. O Jarvis lê o PATH de `bash -l -i` (o mesmo do terminal) |
 | O ícone não aparece na barra superior | A extensão AppIndicator está desligada: `gnome-extensions enable ubuntu-appindicators@ubuntu.com` |
-| Ctrl+Shift+J não abre a busca rápida | Outro app usa o atalho (o menu da bandeja mostra "atalho indisponível"), ou o GNOME/Wayland não entrega o atalho global ao app. Crie um atalho personalizado do GNOME (Configurações → Teclado → Atalhos de teclado → Atalhos personalizados) com o comando `jarvis-workspace --palette`: com o Jarvis aberto, ele abre/fecha a busca rápida |
+| Ctrl+Shift+J não abre a busca rápida | No Wayland o atalho passa pelo portal de atalhos do GNOME (`GlobalShortcuts`), que exige o app instalado com o seu `.desktop` (o `npm run dev` cria um oculto, `~/.local/share/applications/jarvis-workspace-dev.desktop`). Se o diálogo de autorização foi recusado, ou outro app usa a combinação, crie um atalho personalizado do GNOME (Configurações → Teclado → Atalhos de teclado → Atalhos personalizados) com o comando `jarvis-workspace --palette`: com o Jarvis aberto, ele abre/fecha a busca rápida |
 | Volume não muda | Sem `wpctl` nem `pactl`: `sudo apt install wireplumber` (PipeWire) ou `pulseaudio-utils` |
 | "Iniciar Docker" falha | Docker não instalado, ou o serviço precisa de senha (diálogo do sistema). Para listar containers sem sudo: `sudo usermod -aG docker $USER` e entre de novo na sessão |
 
@@ -102,6 +103,7 @@ O comando por voz do macOS foi removido. Para ligar outro motor (ex.: Whisper), 
 - **Terminal** (`src/main/pty.ts`) roda `claude --resume <id>` (ou `--session-id` para sessões novas) num PTY.
 
 - **Busca rápida** (`src/main/palette.ts`, `src/renderer/src/Palette.tsx`): atalho global **Ctrl+Shift+J**
+  (pelo portal `GlobalShortcuts` do xdg-desktop-portal no Wayland)
   (Ctrl+Alt+Shift+J na versão de desenvolvimento) abre um painel flutuante por cima de qualquer app — buscar e abrir
   sessões, Ctrl+↵ envia o texto digitado para a sessão, ou "Nova sessão em …" cria uma sessão já com o pedido.
   Também executa comandos locais (`src/renderer/src/commands.ts`): rotinas, "volume 30", "modo escuro", "abrir firefox".
