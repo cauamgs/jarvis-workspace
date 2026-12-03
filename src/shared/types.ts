@@ -1,10 +1,7 @@
-export type SessionSource = 'desktop' | 'cli'
-
 export interface SessionInfo {
   /** ID da sessão do Claude Code CLI (nome do .jsonl) — usado no `claude --resume`. */
   id: string
   title: string
-  source: SessionSource
   /** Diretório onde a sessão roda (worktree, se houver). */
   cwd: string
   /** Diretório do projeto original (sem worktree). */
@@ -17,7 +14,6 @@ export interface SessionInfo {
   messageCount: number
   createdAt: number
   lastActivityAt: number
-  archived: boolean
   /** Existe um processo `claude` rodando agora com esta sessão. */
   live: boolean
   filePath: string
@@ -176,7 +172,8 @@ export interface RewindResult {
 export interface SystemSnapshot {
   at: number
   cpu: { total: number; cores: number[]; load: number[]; model: string }
-  memory: { used: number; total: number; compressed: number; pressure: number }
+  /** used = total − MemAvailable; swap = swap em uso. */
+  memory: { used: number; total: number; swap: number; percent: number }
   disk: { used: number; total: number }
   battery: { percent: number; charging: boolean; source: 'ac' | 'battery'; remaining?: string } | null
   network: { rxPerSec: number; txPerSec: number }
@@ -258,28 +255,18 @@ export interface ProjectDetail {
   branches: { name: string; date: number; track?: string }[]
 }
 
-// ---------- voz ----------
-
-export type VoiceEvent =
-  | { type: 'state'; listening: boolean }
-  | { type: 'ready' }
-  | { type: 'level'; value: number }
-  | { type: 'partial'; text: string }
-  | { type: 'final'; text: string }
-  | { type: 'error'; message: string }
-
-// ---------- automação do Mac ----------
+// ---------- automação (Linux/GNOME) ----------
 
 export interface AppEntry {
   name: string
   path: string
 }
 
-export type AutoActionType = 'app' | 'quit' | 'url' | 'folder' | 'shortcut' | 'volume' | 'darkmode' | 'sleep-display' | 'shell' | 'wait'
+export type AutoActionType = 'app' | 'quit' | 'url' | 'folder' | 'volume' | 'darkmode' | 'sleep-display' | 'shell' | 'wait'
 
 export interface AutoAction {
   type: AutoActionType
-  /** Nome do app, URL, pasta, nome do atalho, volume (0–100), on/off/toggle, comando ou segundos. */
+  /** App (ID do .desktop ou nome), URL, pasta, volume (0–100), on/off/toggle, comando ou segundos. */
   target: string
 }
 
@@ -292,17 +279,17 @@ export interface Routine {
   id: string
   name: string
   icon: string
-  /** Frases que disparam a rotina por voz/busca, além do nome (ex.: "foco", "hora de trabalhar"). */
+  /** Frases que disparam a rotina pela busca rápida, além do nome (ex.: "foco", "hora de trabalhar"). */
   triggers: string[]
   steps: AutoAction[]
 }
 
-/** Pedidos de navegação para a janela principal (vindos da busca rápida, barra de menu ou notificações). */
+/** Pedidos de navegação para a janela principal (vindos da busca rápida, bandeja ou notificações). */
 export type NavRequest =
   | { type: 'show' }
-  | { type: 'session'; id: string; send?: string; voice?: boolean }
+  | { type: 'session'; id: string; send?: string }
   | { type: 'workspace'; id: string }
-  | { type: 'new'; cwd: string; workspaceId?: string; text?: string; voice?: boolean }
+  | { type: 'new'; cwd: string; workspaceId?: string; text?: string }
   | { type: 'module'; id: 'sessions' | 'system' | 'projects' | 'automation' | 'memory' | 'lab' | 'ops' }
   | { type: 'search'; query: string }
   | { type: 'project'; path: string }
@@ -426,7 +413,6 @@ export interface OpsAgent {
   id: string
   title: string
   projectName: string
-  source: 'desktop' | 'cli'
   workspaceId?: string
   workspaceName?: string
   color?: string
@@ -497,13 +483,6 @@ export interface JarvisApi {
   showPalette(): void
   onPaletteShown(cb: () => void): () => void
   shortcutLabel: string
-  voiceShortcutLabel: string
-  voiceStart(): Promise<{ ok: boolean; error?: string }>
-  voiceStop(): void
-  voiceCancel(): void
-  onVoiceEvent(cb: (ev: VoiceEvent) => void): () => void
-  /** Busca rápida: aberta pelo atalho de voz (já começa ouvindo). */
-  onPaletteVoice(cb: () => void): () => void
 
   sysSnapshot(): Promise<SystemSnapshot>
   sysPorts(): Promise<ListeningPort[]>
@@ -521,10 +500,9 @@ export interface JarvisApi {
   projCommitDiff(path: string, hash: string): Promise<string>
   projAction(path: string, action: 'fetch' | 'pull'): Promise<{ ok: boolean; out: string }>
   projCheckout(path: string, branch: string): Promise<{ ok: boolean; out: string }>
-  projOpen(path: string, app: 'finder' | 'terminal' | 'vscode'): void
+  projOpen(path: string, app: 'files' | 'terminal' | 'vscode'): void
 
   autoApps(): Promise<AppEntry[]>
-  autoShortcuts(): Promise<string[]>
   autoRun(action: AutoAction): Promise<AutoResult>
   autoRoutines(): Promise<Routine[]>
   autoSaveRoutine(r: Routine): Promise<Routine[]>
@@ -560,6 +538,7 @@ export interface JarvisApi {
   onMcpActivity(cb: (a: McpActivity) => void): () => void
 
   pickDirectory(): Promise<string | null>
-  openInFinder(path: string): void
+  /** Abre a pasta no gerenciador de arquivos (Nautilus). */
+  openFolder(path: string): void
   homeDir: string
 }

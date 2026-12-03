@@ -6,16 +6,15 @@ const STEP_TYPES: { value: AutoActionType; label: string; placeholder: string }[
   { value: 'app', label: 'Abrir app', placeholder: 'Nome do app' },
   { value: 'quit', label: 'Fechar app', placeholder: 'Nome do app' },
   { value: 'url', label: 'Abrir site', placeholder: 'https://…' },
-  { value: 'folder', label: 'Abrir pasta', placeholder: '~/Documents/projects' },
-  { value: 'shortcut', label: 'Rodar atalho', placeholder: 'Nome do atalho do macOS' },
+  { value: 'folder', label: 'Abrir pasta', placeholder: '~/Documentos/projetos' },
   { value: 'volume', label: 'Volume', placeholder: '0–100' },
   { value: 'darkmode', label: 'Aparência', placeholder: 'on, off ou toggle' },
-  { value: 'sleep-display', label: 'Dormir a tela', placeholder: '' },
+  { value: 'sleep-display', label: 'Apagar a tela', placeholder: '' },
   { value: 'wait', label: 'Esperar', placeholder: 'segundos' },
   { value: 'shell', label: 'Comando de terminal', placeholder: 'ex.: docker compose up -d' }
 ]
 
-const ICONS = ['⚡', '◉', '☾', '☀', '⚙', '▶', '✦', '◈', '⌘', '♫']
+const ICONS = ['⚡', '◉', '☾', '☀', '⚙', '▶', '✦', '◈', '⬢', '♫']
 
 const EXAMPLE: Omit<Routine, 'id'> = {
   name: 'Modo foco',
@@ -35,13 +34,12 @@ function describe(a: AutoAction): string {
   if (a.type === 'volume') return `${t}: ${a.target}%`
   if (a.type === 'sleep-display') return t
   if (a.type === 'wait') return `${t} ${a.target}s`
-  return `${t}: ${a.target.split('/').pop()?.replace(/\.app$/, '')}`
+  return `${t}: ${a.target}`
 }
 
 export function AutomationView(): React.JSX.Element {
   const [routines, setRoutines] = useState<Routine[]>([])
   const [apps, setApps] = useState<AppEntry[]>([])
-  const [shortcuts, setShortcuts] = useState<string[]>([])
   const [editing, setEditing] = useState<Routine | null>(null)
   const [results, setResults] = useState<{ name: string; items: AutoResult[] } | null>(null)
   const [volume, setVolume] = useState(50)
@@ -49,7 +47,6 @@ export function AutomationView(): React.JSX.Element {
   useEffect(() => {
     void window.jarvis.autoRoutines().then(setRoutines)
     void window.jarvis.autoApps().then(setApps)
-    void window.jarvis.autoShortcuts().then(setShortcuts)
   }, [])
 
   async function runRoutine(r: Routine): Promise<void> {
@@ -74,7 +71,7 @@ export function AutomationView(): React.JSX.Element {
           <div className="panel-body">
             {routines.length === 0 && (
               <div className="auto-empty">
-                <p>Rotinas executam vários passos de uma vez — pela busca rápida ou falando o nome.</p>
+                <p>Rotinas executam vários passos de uma vez — pela busca rápida (nome ou gatilho) ou por aqui.</p>
                 <button className="btn" onClick={() => setEditing({ ...EXAMPLE, id: uuid() })}>Começar com "Modo foco"</button>
               </div>
             )}
@@ -97,7 +94,7 @@ export function AutomationView(): React.JSX.Element {
           <div className="quick-grid">
             <button className="quick" onClick={() => void quick({ type: 'darkmode', target: 'on' }, 'Modo escuro')}>☾<span>Modo escuro</span></button>
             <button className="quick" onClick={() => void quick({ type: 'darkmode', target: 'off' }, 'Modo claro')}>☀<span>Modo claro</span></button>
-            <button className="quick" onClick={() => void quick({ type: 'sleep-display', target: '' }, 'Dormir a tela')}>◐<span>Dormir a tela</span></button>
+            <button className="quick" onClick={() => void quick({ type: 'sleep-display', target: '' }, 'Apagar a tela')}>◉<span>Apagar a tela</span></button>
             <div className="quick volume">
               ♫<span>Volume {volume}%</span>
               <input
@@ -110,17 +107,6 @@ export function AutomationView(): React.JSX.Element {
               />
             </div>
           </div>
-          {shortcuts.length > 0 && (
-            <>
-              <div className="group-label">ATALHOS DO MACOS</div>
-              {shortcuts.map((s) => (
-                <div key={s} className="shortcut-row">
-                  <span>⌘ {s}</span>
-                  <button className="row-btn" onClick={() => void quick({ type: 'shortcut', target: s }, s)}>Rodar</button>
-                </div>
-              ))}
-            </>
-          )}
         </section>
       </div>
 
@@ -129,7 +115,6 @@ export function AutomationView(): React.JSX.Element {
           key={editing.id}
           initial={editing}
           apps={apps}
-          shortcuts={shortcuts}
           isNew={!routines.some((r) => r.id === editing.id)}
           onSave={async (r) => {
             setRoutines(await window.jarvis.autoSaveRoutine(r))
@@ -145,8 +130,8 @@ export function AutomationView(): React.JSX.Element {
         <section className="panel">
           <div className="idle">
             <div>
-              <h2>AUTOMAÇÃO DO MAC</h2>
-              <p>Crie rotinas ou use a busca rápida: “abrir DBeaver”, “volume 30”, “modo escuro”.</p>
+              <h2>AUTOMAÇÃO DO DESKTOP</h2>
+              <p>Crie rotinas ou use a busca rápida: “abrir Firefox”, “volume 30”, “modo escuro”.</p>
             </div>
           </div>
         </section>
@@ -168,7 +153,6 @@ export function AutomationView(): React.JSX.Element {
 function RoutineEditor({
   initial,
   apps,
-  shortcuts,
   isNew,
   onSave,
   onDelete,
@@ -176,7 +160,6 @@ function RoutineEditor({
 }: {
   initial: Routine
   apps: AppEntry[]
-  shortcuts: string[]
   isNew: boolean
   onSave: (r: Routine) => void
   onDelete: (id: string) => void
@@ -215,7 +198,7 @@ function RoutineEditor({
           </div>
         </div>
         <div className="field">
-          <label>Frases que disparam (voz ou busca)</label>
+          <label>Frases que disparam na busca rápida</label>
           <input className="input" value={triggers} placeholder="foco, hora de trabalhar" onChange={(e) => setTriggers(e.target.value)} />
           <div className="hint">Separadas por vírgula. O nome da rotina também funciona.</div>
         </div>
@@ -243,7 +226,7 @@ function RoutineEditor({
                 ) : (
                   <input
                     className="input step-target"
-                    list={s.type === 'app' || s.type === 'quit' ? 'jarvis-apps' : s.type === 'shortcut' ? 'jarvis-shortcuts' : undefined}
+                    list={s.type === 'app' || s.type === 'quit' ? 'jarvis-apps' : undefined}
                     value={s.target}
                     placeholder={meta.placeholder}
                     onChange={(e) => setStep(i, { target: e.target.value })}
@@ -267,11 +250,6 @@ function RoutineEditor({
         <datalist id="jarvis-apps">
           {apps.map((a) => (
             <option key={a.path} value={a.name} />
-          ))}
-        </datalist>
-        <datalist id="jarvis-shortcuts">
-          {shortcuts.map((s) => (
-            <option key={s} value={s} />
           ))}
         </datalist>
       </div>

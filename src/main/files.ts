@@ -4,7 +4,7 @@ import { basename, extname, isAbsolute } from 'node:path'
 import type { DeliveredFile } from '@shared/types'
 
 /**
- * Arquivos entregues pelo Claude ao usuário (SendUserFile no Claude Desktop, enviar_arquivo no Jarvis).
+ * Arquivos entregues pelo Claude ao usuário (ferramenta SendUserFile, enviar_arquivo no Jarvis).
  * Só caminhos que apareceram numa entrega podem ser lidos pela interface — o protocolo jarvis-file://
  * e as ações de abrir/mostrar recusam qualquer outro.
  */

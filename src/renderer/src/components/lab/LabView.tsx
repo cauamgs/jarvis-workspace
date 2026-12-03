@@ -214,7 +214,7 @@ function ServerPanel({
               <p>
                 Os chats do próprio Jarvis já recebem essas ferramentas. <b>Conectar ao Claude Code</b> registra o servidor{' '}
                 <code>{server.name}</code> nas configurações de usuário do Claude Code (<code>claude mcp add --scope user</code>),
-                para que sessões do terminal e do Claude Desktop também as tenham. Sessões já abertas precisam ser reiniciadas.
+                para que sessões do terminal também as tenham. Sessões já abertas precisam ser reiniciadas.
               </p>
               <p>
                 Só aceita conexões desta máquina com um token secreto, e só funciona enquanto o Jarvis estiver aberto. A aba

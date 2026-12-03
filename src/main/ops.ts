@@ -231,7 +231,6 @@ export class OpsTracker {
         id: s.id,
         title: s.title,
         projectName: s.projectName,
-        source: s.source,
         workspaceId: ws?.id,
         workspaceName: ws?.name,
         color: ws?.color,

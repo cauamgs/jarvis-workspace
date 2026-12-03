@@ -39,7 +39,7 @@ function FileCard({ f, loading }: { f: DeliveredFile; loading: boolean }): React
       {!missing && !loading && (
         <>
           <button className="row-btn" onClick={() => window.jarvis.fileOpen(f.path)}>Abrir</button>
-          <button className="row-btn" onClick={() => window.jarvis.fileReveal(f.path)}>Finder</button>
+          <button className="row-btn" onClick={() => window.jarvis.fileReveal(f.path)}>Pasta</button>
         </>
       )}
     </div>

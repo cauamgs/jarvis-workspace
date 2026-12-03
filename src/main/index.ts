@@ -2,15 +2,15 @@ import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Notification, prot
 import { mkdirSync, promises as fsp, watch, type FSWatcher } from 'node:fs'
 import { join } from 'node:path'
 import { ChatManager, forkSession, renameSession } from './chat'
-import { DESKTOP_DIR, PROJECTS_DIR, readTranscript, SessionIndexer } from './indexer'
+import { LIVE_DIR, PROJECTS_DIR, readTranscript, SessionIndexer } from './indexer'
 import { Palette } from './palette'
 import { PtyManager } from './pty'
 import { WorkspaceStore } from './store'
 import * as system from './system'
 import * as projects from './projects'
-import { Voice } from './voice'
 import * as automation from './automation'
 import { JarvisTray } from './tray'
+import { HIDDEN_ARG } from './autostart'
 import { SearchIndex } from './search'
 import { MemoryStore, projectContext, workspacesFor } from './memory'
 import { SummaryStore } from './summary'
@@ -43,10 +43,8 @@ let win: BrowserWindow | null = null
 let quitting = false
 // A versão de desenvolvimento usa dados e atalho próprios para rodar ao lado do app instalado.
 if (!app.isPackaged) app.setPath('userData', app.getPath('userData') + ' (dev)')
-const SHORTCUT = app.isPackaged ? 'CommandOrControl+Shift+J' : 'CommandOrControl+Alt+Shift+J'
-const SHORTCUT_LABEL = app.isPackaged ? '⇧⌘J' : '⌥⇧⌘J'
-const VOICE_SHORTCUT = app.isPackaged ? 'CommandOrControl+Alt+J' : 'CommandOrControl+Alt+Control+J'
-const VOICE_SHORTCUT_LABEL = app.isPackaged ? '⌥⌘J' : '⌃⌥⌘J'
+const SHORTCUT = app.isPackaged ? 'Control+Shift+J' : 'Control+Alt+Shift+J'
+const SHORTCUT_LABEL = app.isPackaged ? 'Ctrl+Shift+J' : 'Ctrl+Alt+Shift+J'
 let shortcutOk = false
 
 const userData = app.getPath('userData')
@@ -55,7 +53,10 @@ const indexer = new SessionIndexer(join(userData, 'session-index.json'))
 const store = new WorkspaceStore(join(userData, 'workspaces.json'))
 const ptys = new PtyManager(
   (key, data) => win?.webContents.send('pty:data', key, data),
-  (key, code) => win?.webContents.send('pty:exit', key, code)
+  (key, code) => {
+    win?.webContents.send('pty:exit', key, code)
+    tray.refresh()
+  }
 )
 const search = new SearchIndex(join(userData, 'search'))
 const memory = new MemoryStore(join(userData, 'memory'))
@@ -92,7 +93,7 @@ const ops = new OpsTracker({
   pendingPermission: (id) => !!pending.get(id)?.size,
   emit: (agents) => win?.webContents.send('ops:update', agents)
 })
-const palette = new Palette(() => !!win?.isVisible())
+const palette = new Palette()
 const tray = new JarvisTray({
   state: () => ({
     sessions,
@@ -108,13 +109,8 @@ const tray = new JarvisTray({
 })
 const watchers: FSWatcher[] = []
 const routines = new automation.RoutineStore(join(userData, 'routines.json'))
-// Eventos de voz vão para as duas janelas: a busca rápida e o chat (ditado) usam a mesma escuta.
-const voice = new Voice((ev) => {
-  win?.webContents.send('voice:event', ev)
-  palette.send('voice:event', ev)
-})
 
-/** Último índice conhecido — alimenta a barra de menu e os títulos das notificações. */
+/** Último índice conhecido — alimenta a bandeja e os títulos das notificações. */
 let sessions: SessionInfo[] = []
 /** Pedidos de permissão em aberto, por sessão. */
 const pending = new Map<string, Set<string>>()
@@ -123,12 +119,13 @@ async function refreshSessions(): Promise<SessionInfo[]> {
   const titles = store.titles()
   sessions = (await indexer.listSessions()).map((s) => (titles[s.id] ? { ...s, title: titles[s.id] } : s))
   void search.update(sessions)
+  tray.refresh()
   return sessions
 }
 
 /**
  * Chats do Jarvis recebem o servidor MCP do próprio Jarvis e o caderno dos workspaces da pasta
- * (sessões do terminal e do Desktop leem o caderno pela ferramenta memoria_workspace).
+ * (sessões do terminal leem o caderno pela ferramenta memoria_workspace).
  */
 // Ferramentas do Jarvis que só leem (ou só mostram um arquivo) não pedem permissão nos chats do Jarvis.
 const JARVIS_READ_TOOLS = ['buscar_conversas', 'ler_conversa', 'memoria_workspace', 'contexto_projeto', 'estado_ambiente', 'logs_container', 'quem_alterou', 'enviar_arquivo']
@@ -151,15 +148,20 @@ async function chatExtras(cwd: string): Promise<{ mcpServers?: Record<string, Mc
   }
 }
 
-function createWindow(): void {
+/** Ícone da janela (no Linux a barra de tarefas e o alt+tab usam este, não o do pacote). */
+function appIcon(): string {
+  return join(app.isPackaged ? process.resourcesPath : join(__dirname, '../../resources'), 'icon.png')
+}
+
+function createWindow(showOnReady = true): void {
   win = new BrowserWindow({
     width: 1480,
     height: 920,
     minWidth: 1100,
     minHeight: 680,
     backgroundColor: '#0c0c0d',
-    titleBarStyle: 'hiddenInset',
-    trafficLightPosition: { x: 16, y: 16 },
+    icon: appIcon(),
+    autoHideMenuBar: true,
     show: false,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
@@ -167,7 +169,7 @@ function createWindow(): void {
       contextIsolation: true
     }
   })
-  win.once('ready-to-show', () => win?.show())
+  if (showOnReady) win.once('ready-to-show', () => win?.show())
   // Links (ex.: no Markdown do chat) abrem no navegador, nunca dentro do app.
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:/.test(url)) void shell.openExternal(url)
@@ -179,7 +181,7 @@ function createWindow(): void {
       if (/^https?:/.test(url)) void shell.openExternal(url)
     }
   })
-  // Fechar só esconde: chats e terminais continuam rodando; o Jarvis fica na barra de menu.
+  // Fechar só esconde: chats e terminais continuam rodando; o Jarvis fica na bandeja.
   win.on('close', (e) => {
     if (quitting) return
     e.preventDefault()
@@ -223,6 +225,7 @@ function notify(title: string, body: string, key: string): void {
 /** Encaminha eventos do chat para a interface e avisa o usuário quando ele não está olhando. */
 function onChatEvent(key: string, ev: ChatEvent): void {
   win?.webContents.send('chat:event', key, ev)
+  if (ev.type === 'state') tray.refresh()
   const away = !win?.isVisible() || !win.isFocused()
   if (ev.type === 'permission') {
     pending.set(key, (pending.get(key) ?? new Set()).add(ev.request.id))
@@ -240,12 +243,12 @@ function onChatEvent(key: string, ev: ChatEvent): void {
   }
 }
 
-/** Contador de permissões pendentes na barra de menu e no Dock. */
+/** Contador de permissões pendentes na bandeja e no título da janela. */
 function updateAttention(): void {
   let total = 0
   for (const ids of pending.values()) total += ids.size
   tray.setPending(total)
-  app.dock?.setBadge(total ? String(total) : '')
+  win?.setTitle(total ? `(${total}) Jarvis WorkSpace` : 'Jarvis WorkSpace')
 }
 
 function watchSessions(): void {
@@ -257,7 +260,7 @@ function watchSessions(): void {
       void refreshSessions()
     }, 1500)
   }
-  for (const dir of [PROJECTS_DIR, DESKTOP_DIR, join(PROJECTS_DIR, '..', 'sessions')]) {
+  for (const dir of [PROJECTS_DIR, LIVE_DIR]) {
     try {
       watchers.push(watch(dir, { recursive: true }, changed))
     } catch {
@@ -287,7 +290,9 @@ function registerIpc(): void {
     // Chat e terminal na mesma sessão ao mesmo tempo gerariam históricos divergentes.
     chats.close(o.key)
     try {
-      return { ok: true, ...ptys.start(o.key, o.cwd, o.resumeId, o.newSessionId) }
+      const r = { ok: true, ...ptys.start(o.key, o.cwd, o.resumeId, o.newSessionId) }
+      tray.refresh()
+      return r
     } catch (err) {
       return { ok: false, error: String(err) }
     }
@@ -328,8 +333,8 @@ function registerIpc(): void {
   })
   ipcMain.handle('session:rename', async (_e, id: string, title: string) => {
     await store.setTitle(id, title)
-    // Sessões do terminal também recebem o título no transcript (visível no `claude --resume`).
-    if (sessions.find((s) => s.id === id)?.source === 'cli') await renameSession(id, title).catch(() => undefined)
+    // O título também vai para o transcript (visível no `claude --resume`).
+    if (sessions.some((s) => s.id === id)) await renameSession(id, title).catch(() => undefined)
     await refreshSessions()
     win?.webContents.send('sessions:changed')
   })
@@ -356,10 +361,6 @@ function registerIpc(): void {
   ipcMain.on('palette:hide', () => palette.hide())
   ipcMain.on('palette:show', () => palette.show())
   ipcMain.on('sys:shortcutLabel', (e) => (e.returnValue = SHORTCUT_LABEL))
-  ipcMain.on('sys:voiceShortcutLabel', (e) => (e.returnValue = VOICE_SHORTCUT_LABEL))
-  ipcMain.handle('voice:start', () => voice.start())
-  ipcMain.on('voice:stop', () => voice.stop())
-  ipcMain.on('voice:cancel', () => voice.cancel())
 
   ipcMain.handle('sys:snapshot', () => system.snapshot())
   ipcMain.handle('sys:ports', () => system.listeningPorts())
@@ -383,10 +384,9 @@ function registerIpc(): void {
   ipcMain.handle('proj:commitDiff', (_e, p: string, h: string) => projects.commitDiff(p, h))
   ipcMain.handle('proj:action', (_e, p: string, a: 'fetch' | 'pull') => projects.gitAction(p, a))
   ipcMain.handle('proj:checkout', (_e, p: string, b: string) => projects.checkout(p, b))
-  ipcMain.on('proj:open', (_e, p: string, app: 'finder' | 'terminal' | 'vscode') => projects.openWith(p, app))
+  ipcMain.on('proj:open', (_e, p: string, app: 'files' | 'terminal' | 'vscode') => projects.openWith(p, app))
 
   ipcMain.handle('auto:apps', () => automation.listApps())
-  ipcMain.handle('auto:shortcuts', () => automation.listShortcuts())
   // Passos de shell só rodam dentro de rotinas salvas pelo usuário — nunca como ação avulsa vinda da interface.
   ipcMain.handle('auto:run', (_e, a: AutoAction) =>
     a.type === 'shell' ? { ok: false, output: 'Comandos de shell só rodam dentro de rotinas.' } : automation.runAction(a)
@@ -458,12 +458,13 @@ function registerIpc(): void {
     const r = await dialog.showOpenDialog(win!, { properties: ['openDirectory', 'createDirectory'] })
     return r.canceled ? null : r.filePaths[0]
   })
-  ipcMain.on('sys:openInFinder', (_e, p: string) => shell.openPath(p))
+  ipcMain.on('sys:openFolder', (_e, p: string) => void shell.openPath(p))
 }
 
-// Abrir o app de novo só traz a janela existente para frente.
+// Abrir o app de novo só traz a janela existente para frente; com --palette abre a busca rápida
+// (para um atalho personalizado do GNOME, caso o atalho global não chegue ao app no Wayland).
 if (!app.requestSingleInstanceLock()) app.quit()
-app.on('second-instance', () => showMain())
+app.on('second-instance', (_e, argv) => (argv.includes('--palette') ? palette.toggle() : showMain()))
 
 app.whenReady().then(async () => {
   app.setName('Jarvis WorkSpace')
@@ -473,19 +474,14 @@ app.whenReady().then(async () => {
   protocol.handle('jarvis-file', (req) =>
     files.serveFile(decodeURIComponent(new URL(req.url).pathname.slice(1)), req.headers.get('range'))
   )
-  createWindow()
+  // Aberto pelo login (autostart): fica só na bandeja até o usuário chamar.
+  createWindow(!process.argv.includes(HIDDEN_ARG))
   palette.create()
-  // Garante o modo normal de app: ícone no Dock, menu e ⌘Tab.
-  app.setActivationPolicy('regular')
-  void app.dock?.show()
   tray.create()
   shortcutOk = globalShortcut.register(SHORTCUT, () => palette.toggle())
-  // Atalho de voz: abre a busca rápida ouvindo; um segundo toque encerra a escuta.
-  globalShortcut.register(VOICE_SHORTCUT, () => (voice.listening ? voice.stop() : palette.showVoice()))
   if (!shortcutOk) console.warn(`Atalho ${SHORTCUT} indisponível (em uso por outro app).`)
   watchSessions()
   void refreshSessions()
-  app.on('activate', () => showMain())
 })
 
 app.on('before-quit', () => {
@@ -502,6 +498,5 @@ app.on('before-quit', () => {
 
 app.on('will-quit', () => globalShortcut.unregisterAll())
 
-app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit()
-})
+// Sem janelas o Jarvis continua na bandeja (chats e terminais seguem rodando); sair é pelo menu da bandeja.
+app.on('window-all-closed', () => {})

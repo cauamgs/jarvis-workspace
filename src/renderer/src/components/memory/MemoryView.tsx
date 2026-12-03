@@ -9,7 +9,7 @@ type Tab = 'search' | 'notes'
 interface Props {
   sessions: SessionInfo[]
   workspaces: Workspace[]
-  /** Busca vinda de fora (busca rápida / voz). */
+  /** Busca vinda de fora (busca rápida). */
   initialQuery?: { q: string; n: number }
   onNavigate: (req: NavRequest) => void
 }
@@ -311,7 +311,7 @@ function NotesPanel({ ws, sessions }: { ws: Workspace; sessions: SessionInfo[] }
             onChange={(e) => setText(e.target.value)}
             onBlur={() => dirty && void save()}
             onKeyDown={(e) => {
-              if (e.key === 's' && e.metaKey) {
+              if (e.key === 's' && e.ctrlKey) {
                 e.preventDefault()
                 void save()
               }

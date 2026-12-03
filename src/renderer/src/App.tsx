@@ -34,7 +34,6 @@ export default function App(): React.JSX.Element {
   const [version, setVersion] = useState(0)
   const [view, setView] = useState<View>({ kind: 'all' })
   const [query, setQuery] = useState('')
-  const [showArchived, setShowArchived] = useState(false)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [tab, setTab] = useState<Tab>('chat')
   const [terminals, setTerminals] = useState<Map<string, TermSpec>>(new Map())
@@ -79,23 +78,22 @@ export default function App(): React.JSX.Element {
     // Uma sessão pendente some assim que o índice a encontra no disco.
     return [...[...pending.values()].filter((p) => !ids.has(p.id)), ...indexed]
   }, [sessions, pending])
-  const active = useMemo(() => all.filter((s) => !s.archived), [all])
 
   const counts = useMemo(() => {
     const ws: Record<string, number> = {}
-    for (const w of workspaces) ws[w.id] = active.filter((s) => inWorkspace(w, s)).length
+    for (const w of workspaces) ws[w.id] = all.filter((s) => inWorkspace(w, s)).length
     return {
-      all: active.length,
+      all: all.length,
       live: all.filter((s) => s.live || inJarvis.has(s.id)).length,
-      unassigned: active.filter((s) => !workspaces.some((w) => inWorkspace(w, s))).length,
+      unassigned: all.filter((s) => !workspaces.some((w) => inWorkspace(w, s))).length,
       ws
     }
-  }, [all, active, workspaces, inJarvis])
+  }, [all, workspaces, inJarvis])
 
   const currentWs = view.kind === 'ws' ? workspaces.find((w) => w.id === view.id) : undefined
 
   const visible = useMemo(() => {
-    let list = view.kind === 'live' ? all.filter((s) => s.live || inJarvis.has(s.id)) : showArchived ? all : active
+    let list = view.kind === 'live' ? all.filter((s) => s.live || inJarvis.has(s.id)) : all
     if (view.kind === 'unassigned') list = list.filter((s) => !workspaces.some((w) => inWorkspace(w, s)))
     if (currentWs) list = list.filter((s) => inWorkspace(currentWs, s))
     const q = query.trim().toLowerCase()
@@ -104,7 +102,7 @@ export default function App(): React.JSX.Element {
         [s.title, s.projectName, s.branch, s.firstPrompt, s.lastPrompt].some((f) => f?.toLowerCase().includes(q))
       )
     return list
-  }, [view, all, active, showArchived, workspaces, currentWs, query, inJarvis])
+  }, [view, all, workspaces, currentWs, query, inJarvis])
 
   const selected = all.find((s) => s.id === selectedId) ?? null
   const projectPaths = useMemo(() => [...new Set((sessions ?? []).map((s) => s.projectPath))].sort(), [sessions])
@@ -142,7 +140,7 @@ export default function App(): React.JSX.Element {
     void reload()
   }
 
-  async function newSession(opts: { cwd?: string; workspaceId?: string; text?: string; voice?: boolean } = {}): Promise<void> {
+  async function newSession(opts: { cwd?: string; workspaceId?: string; text?: string } = {}): Promise<void> {
     const wsId = opts.workspaceId ?? currentWs?.id
     const cwd =
       opts.cwd ??
@@ -153,27 +151,24 @@ export default function App(): React.JSX.Element {
     const session: SessionInfo = {
       id,
       title: opts.text ? opts.text.slice(0, 80) : 'Nova sessão',
-      source: 'cli',
       cwd,
       projectPath: cwd,
       projectName: cwd.split('/').pop() || cwd,
       messageCount: 0,
       createdAt: Date.now(),
       lastActivityAt: Date.now(),
-      archived: false,
       live: false,
       filePath: ''
     }
     setPending((p) => new Map(p).set(id, session))
     setSelectedId(id)
     setTab('chat')
-    if (opts.text) await sendChat(session, opts.text, opts.voice)
+    if (opts.text) await sendChat(session, opts.text)
   }
 
   /** Envia uma mensagem para o chat de uma sessão (usado pela busca rápida). */
-  async function sendChat(s: SessionInfo, text: string, voice?: boolean): Promise<void> {
+  async function sendChat(s: SessionInfo, text: string): Promise<void> {
     const slot = chatStore.get(s.id)
-    if (voice) chatStore.markSpeak(s.id)
     await window.jarvis.chatSend({
       key: s.id,
       cwd: s.cwd || s.projectPath,
@@ -185,7 +180,7 @@ export default function App(): React.JSX.Element {
     })
   }
 
-  // Pedidos vindos da busca rápida, da barra de menu e das notificações.
+  // Pedidos vindos da busca rápida, da bandeja e das notificações.
   const visibleRef = useRef(visible)
   visibleRef.current = visible
   const allRef = useRef(all)
@@ -214,7 +209,7 @@ export default function App(): React.JSX.Element {
       case 'new':
         setModule('sessions')
         if (req.workspaceId) setView({ kind: 'ws', id: req.workspaceId })
-        await newSession({ cwd: req.cwd, workspaceId: req.workspaceId, text: req.text, voice: req.voice })
+        await newSession({ cwd: req.cwd, workspaceId: req.workspaceId, text: req.text })
         return
       case 'session': {
         setModule('sessions')
@@ -224,13 +219,12 @@ export default function App(): React.JSX.Element {
         if (!visibleRef.current.some((x) => x.id === req.id)) {
           setQuery('')
           setView({ kind: 'all' })
-          if (s.archived) setShowArchived(true)
         }
         select(req.id)
         if (req.send) {
           if (terminals.has(req.id)) return
           setTab('chat')
-          await sendChat(s, req.send, req.voice)
+          await sendChat(s, req.send)
         }
       }
     }
@@ -247,7 +241,7 @@ export default function App(): React.JSX.Element {
     <>
       <div className="hud-bg" />
       <div className="app">
-        <TopBar total={active.length} live={liveCount} terminals={terminals.size} workspaces={workspaces.length} />
+        <TopBar total={all.length} live={liveCount} terminals={terminals.size} workspaces={workspaces.length} />
         <div className="shell">
           <ModuleRail active={module} onChange={setModule} />
           {module === 'system' && <SystemView />}
@@ -282,8 +276,6 @@ export default function App(): React.JSX.Element {
             onSelect={select}
             query={query}
             onQuery={setQuery}
-            showArchived={showArchived}
-            onToggleArchived={() => setShowArchived((v) => !v)}
             onNewSession={view.kind === 'ws' || view.kind === 'all' ? () => void newSession() : undefined}
           />
           <section className="panel">
@@ -311,7 +303,7 @@ export default function App(): React.JSX.Element {
                 />
                 {liveWarn === selected.id && (
                   <div className="warn">
-                    ⚠ Esta sessão já está aberta em outro lugar (Claude Desktop ou outro terminal). Continuar aqui ao mesmo
+                    ⚠ Esta sessão já está aberta em outro lugar (em outro terminal). Continuar aqui ao mesmo
                     tempo pode gerar históricos divergentes.{' '}
                     <button className="btn sm" style={{ marginLeft: 8 }} onClick={() => openTerminal(selected, true)}>
                       Continuar mesmo assim
@@ -320,7 +312,7 @@ export default function App(): React.JSX.Element {
                 )}
                 {tab === 'chat' && selected.live && !inJarvis.has(selected.id) && (
                   <div className="warn">
-                    ⚠ Esta sessão está aberta em outro lugar (Claude Desktop ou terminal). Enviar mensagens daqui ao mesmo
+                    ⚠ Esta sessão está aberta em outro lugar (em um terminal). Enviar mensagens daqui ao mesmo
                     tempo pode gerar históricos divergentes.
                   </div>
                 )}
@@ -373,7 +365,7 @@ export default function App(): React.JSX.Element {
         </div>
         <footer className="statusbar">
           <span className="ok">● SISTEMAS NOMINAIS</span>
-          <span>Fontes: Claude Desktop + Claude Code CLI</span>
+          <span>Fonte: Claude Code CLI</span>
           <span className="marquee">Índice somente leitura · ~/.claude/projects</span>
           <span>v0.1.0</span>
         </footer>

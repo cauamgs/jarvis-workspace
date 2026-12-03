@@ -18,8 +18,8 @@ import { loginShellEnv } from './shellEnv'
 import { allowFiles, validateDelivery } from './files'
 
 /**
- * Servidor MCP do Jarvis (HTTP em 127.0.0.1): dá a qualquer sessão do Claude Code — terminal,
- * Desktop ou o chat do próprio Jarvis — acesso à busca nas conversas, à memória dos workspaces e
+ * Servidor MCP do Jarvis (HTTP em 127.0.0.1): dá a qualquer sessão do Claude Code — terminal
+ * ou o chat do próprio Jarvis — acesso à busca nas conversas, à memória dos workspaces e
  * ao estado do ambiente. Toda requisição exige o token guardado em userData/mcp-token.
  */
 
@@ -260,7 +260,7 @@ function buildServer(ctx: McpContext, fromLab: boolean): McpServer {
       title: 'Enviar arquivo ao usuário',
       description:
         'Entrega arquivos ao usuário no Jarvis WorkSpace, que mostra a prévia na conversa (imagem, vídeo, áudio, PDF, ' +
-        'texto/código) com botões para abrir e mostrar no Finder. Use para entregáveis: relatórios, imagens, vídeos, planilhas.',
+        'texto/código) com botões para abrir e mostrar na pasta. Use para entregáveis: relatórios, imagens, vídeos, planilhas.',
       inputSchema: {
         arquivos: z.array(z.string()).min(1).max(20).describe('Caminhos absolutos dos arquivos'),
         legenda: z.string().max(500).optional().describe('Uma linha de contexto, ex.: "versão final em 1080p"')

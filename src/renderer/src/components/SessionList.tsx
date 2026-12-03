@@ -11,8 +11,6 @@ interface Props {
   onSelect: (id: string) => void
   query: string
   onQuery: (q: string) => void
-  showArchived: boolean
-  onToggleArchived: () => void
   onNewSession?: () => void
 }
 
@@ -46,9 +44,6 @@ export function SessionList(p: Props): React.JSX.Element {
           value={p.query}
           onChange={(e) => p.onQuery(e.target.value)}
         />
-        <button className={`chip${p.showArchived ? ' on' : ''}`} onClick={p.onToggleArchived} title="Mostrar arquivadas">
-          ARQ
-        </button>
       </div>
       <div className="panel-body">
         {p.sessions.length === 0 && <div className="empty">Nenhuma sessão por aqui</div>}
@@ -77,8 +72,6 @@ export function SessionList(p: Props): React.JSX.Element {
                     ) : null}
                   </div>
                   <div className="meta">
-                    <span className={`badge ${s.source}`}>{s.source === 'desktop' ? 'DESKTOP' : 'TERMINAL'}</span>
-                    {s.archived && <span className="badge archived">ARQ</span>}
                     <span className="proj">{s.projectName}</span>
                     <span className="time">{timeAgo(s.lastActivityAt)}</span>
                   </div>
