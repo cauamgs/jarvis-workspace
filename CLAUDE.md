@@ -25,5 +25,5 @@ Siga a seção **Instalação** do `README.md`, na ordem:
 - Trabalhe sempre na branch `jarvis-linux`. Ela nunca é mesclada na `main` do original. Merges para dentro
   dela são permitidos (ex.: `git merge upstream/main` para trazer novidades do original).
 - `origin` é o fork (`lucas-joliveira/jarvis-workspace`), onde a `jarvis-linux` recebe push.
-  `upstream` é o original (`cauamgs/jarvis-workspace`), só para leitura: o push para ele está desativado.
+  `upstream` é o original (`cauamgs/jarvis-workspace`): mudanças chegam lá por Pull Request para a `jarvis-linux` dele.
 - Quem faz commit e push é o usuário; não commite sem ele pedir.
