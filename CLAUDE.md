@@ -1,7 +1,7 @@
 # Jarvis WorkSpace
 
 App Linux (Electron + React + TypeScript) que organiza as sessões do Claude Code e controla o desktop GNOME
-(Ubuntu). Não há suporte a macOS nem compatibilidade com o repositório original.
+(Ubuntu). Esta é a versão Linux, mantida na branch `jarvis-linux`; não há suporte a macOS aqui.
 
 ## Para configurar/instalar
 
@@ -19,3 +19,11 @@ Siga a seção **Instalação** do `README.md`, na ordem:
 - Nada de APIs ou ferramentas do macOS (osascript, `open -a`, pmset, `app.dock`, `~/Library`, Swift).
 - Comandos: `npm run dev` (desenvolvimento), `npm run typecheck`, `npm run dist` (AppImage e .deb),
   `npm run install:app` (empacota e instala o .deb).
+
+## Git
+
+- Trabalhe sempre na branch `jarvis-linux`. Ela nunca é mesclada na `main` do original. Merges para dentro
+  dela são permitidos (ex.: `git merge upstream/main` para trazer novidades do original).
+- `origin` é o fork (`lucas-joliveira/jarvis-workspace`), onde a `jarvis-linux` recebe push.
+  `upstream` é o original (`cauamgs/jarvis-workspace`), só para leitura: o push para ele está desativado.
+- Quem faz commit e push é o usuário; não commite sem ele pedir.
