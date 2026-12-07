@@ -1,8 +1,7 @@
 # Jarvis WorkSpace
 
 App Linux (Electron + React + TypeScript) que organiza as sessões do Claude Code e controla o desktop GNOME
-(Ubuntu). Esta é a versão Linux: branch `linux` no repositório original e `jarvis-linux` no fork; não há suporte
-a macOS aqui.
+(Ubuntu). Esta é a versão Linux, mantida na branch `linux`; não há suporte a macOS aqui.
 
 ## Para configurar/instalar
 
@@ -23,9 +22,8 @@ Siga a seção **Instalação** do `README.md`, na ordem:
 
 ## Git
 
-- Trabalhe sempre na branch `jarvis-linux`. Ela nunca é mesclada na `main` do original. Merges para dentro
-  dela são permitidos (ex.: `git merge upstream/linux` ou `git merge upstream/main` para trazer novidades do original).
-- `origin` é o fork (`lucas-joliveira/jarvis-workspace`), onde a `jarvis-linux` recebe push.
-  `upstream` é o original (`cauamgs/jarvis-workspace`): mudanças chegam lá por Pull Request
-  para a branch `linux` dele (nunca para a `main`).
+- A versão Linux vive na branch `linux`, que nunca é mesclada na `main` (versão macOS). Trazer novidades da
+  `main` para a `linux` é permitido (`git merge main`), resolvendo o que for específico do macOS.
+- Em forks, mudanças voltam ao repositório original (`cauamgs/jarvis-workspace`) por Pull Request
+  para a branch `linux` (nunca para a `main`).
 - Quem faz commit e push é o usuário; não commite sem ele pedir.
