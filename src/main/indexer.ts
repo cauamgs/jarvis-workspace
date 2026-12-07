@@ -7,27 +7,14 @@ import { allowFiles, deliveryPaths, isDeliveryTool } from './files'
 
 /**
  * Lê (somente leitura) as sessões do Claude Code:
- *  - transcripts:  ~/.claude/projects/<proj>/<sessionId>.jsonl   (CLI e Desktop)
- *  - metadados do Desktop: ~/Library/Application Support/Claude/claude-code-sessions/**\/local_*.json
+ *  - transcripts:  ~/.claude/projects/<proj>/<sessionId>.jsonl
  *  - sessões vivas: ~/.claude/sessions/<pid>.json
  * Nunca escrevemos nesses arquivos — são formatos internos do Claude.
  */
 
 const HOME = homedir()
 export const PROJECTS_DIR = join(HOME, '.claude', 'projects')
-export const DESKTOP_DIR = join(HOME, 'Library', 'Application Support', 'Claude', 'claude-code-sessions')
-const LIVE_DIR = join(HOME, '.claude', 'sessions')
-
-interface DesktopMeta {
-  title?: string
-  isArchived?: boolean
-  originCwd?: string
-  cwd?: string
-  branch?: string
-  model?: string
-  createdAt?: number
-  lastActivityAt?: number
-}
+export const LIVE_DIR = join(HOME, '.claude', 'sessions')
 
 /** Estado acumulado da leitura de um .jsonl — permite continuar do último offset. */
 interface ScanState {
@@ -68,7 +55,7 @@ export class SessionIndexer {
   }
 
   async listSessions(): Promise<SessionInfo[]> {
-    const [files, desktop, live] = await Promise.all([listTranscriptFiles(), readDesktopMeta(), readLiveSessions()])
+    const [files, live] = await Promise.all([listTranscriptFiles(), readLiveSessions()])
     const sessions: SessionInfo[] = []
     const seen = new Set<string>()
 
@@ -83,24 +70,21 @@ export class SessionIndexer {
       seen.add(file)
       if (state.messageCount === 0) continue
 
-      const meta = desktop.get(id)
-      const cwd = state.cwd ?? meta?.cwd ?? ''
-      const projectPath = meta?.originCwd ?? stripWorktree(cwd)
+      const cwd = state.cwd ?? ''
+      const projectPath = stripWorktree(cwd)
       sessions.push({
         id,
-        title: meta?.title || state.customTitle || state.aiTitle || truncate(state.firstPrompt, 80) || 'Sessão sem título',
-        source: meta ? 'desktop' : 'cli',
+        title: state.customTitle || state.aiTitle || truncate(state.firstPrompt, 80) || 'Sessão sem título',
         cwd,
         projectPath,
         projectName: basename(projectPath) || '~',
-        branch: meta?.branch ?? state.branch,
-        model: meta?.model ?? state.model,
+        branch: state.branch,
+        model: state.model,
         firstPrompt: truncate(state.firstPrompt, 400),
         lastPrompt: truncate(state.lastPrompt, 400),
         messageCount: state.messageCount,
-        createdAt: meta?.createdAt ?? state.firstTimestamp ?? state.mtimeMs,
-        lastActivityAt: Math.max(state.mtimeMs, meta?.lastActivityAt ?? 0),
-        archived: meta?.isArchived ?? false,
+        createdAt: state.firstTimestamp ?? state.mtimeMs,
+        lastActivityAt: state.mtimeMs,
         live: live.has(id),
         filePath: file
       })
@@ -202,30 +186,6 @@ async function listTranscriptFiles(): Promise<string[]> {
     })
   )
   return out
-}
-
-async function readDesktopMeta(): Promise<Map<string, DesktopMeta>> {
-  const map = new Map<string, DesktopMeta>()
-  async function walk(dir: string, depth: number): Promise<void> {
-    let entries: import('node:fs').Dirent[]
-    try {
-      entries = await fs.readdir(dir, { withFileTypes: true })
-    } catch {
-      return
-    }
-    await Promise.all(
-      entries.map(async (e) => {
-        const p = join(dir, e.name)
-        if (e.isDirectory() && depth < 3) return walk(p, depth + 1)
-        if (e.isFile() && e.name.startsWith('local_') && e.name.endsWith('.json')) {
-          const d = safeParse(await fs.readFile(p, 'utf8').catch(() => ''))
-          if (d?.cliSessionId) map.set(d.cliSessionId, d)
-        }
-      })
-    )
-  }
-  await walk(DESKTOP_DIR, 0)
-  return map
 }
 
 async function readLiveSessions(): Promise<Set<string>> {

@@ -324,13 +324,13 @@ export function OfficeView({ onNavigate }: { onNavigate: (req: NavRequest) => vo
           {agents.length === 0 && (
             <div className="ops-empty">
               <h2>ESCRITÓRIO VAZIO</h2>
-              <p>Nenhuma sessão do Claude ativa nos últimos 20 minutos. Quando uma sessão trabalhar — no Jarvis, no terminal ou no Claude Desktop — o agente aparece aqui.</p>
+              <p>Nenhuma sessão do Claude ativa nos últimos 20 minutos. Quando uma sessão trabalhar — no Jarvis ou no terminal — o agente aparece aqui.</p>
             </div>
           )}
           {hovered && tip && (
             <div className="ops-tip" style={{ left: Math.min(tip.x + 16, (wrapRef.current?.clientWidth ?? 600) - 290), top: tip.y + 14 }}>
               <div className="t">{hovered.title}</div>
-              <div className="m">{hovered.projectName}{hovered.workspaceName ? ` · ${hovered.workspaceName}` : ''} · {hovered.source === 'desktop' ? 'Desktop' : 'terminal'}{hovered.inJarvis ? ' · Jarvis' : ''}</div>
+              <div className="m">{hovered.projectName}{hovered.workspaceName ? ` · ${hovered.workspaceName}` : ''}{hovered.inJarvis ? ' · Jarvis' : ' · terminal'}</div>
               <div className="s" style={{ color: STATE[hovered.state].color }}>
                 ● {STATE[hovered.state].label}{hovered.subagents ? ` · ${hovered.subagents} subagente(s)` : ''} · há {timeAgo(hovered.since).replace(/^agora$/, 'instantes')}
               </div>
@@ -363,8 +363,8 @@ export function OfficeView({ onNavigate }: { onNavigate: (req: NavRequest) => vo
                   {a.detail ? ` · ${a.detail}` : ''}
                 </div>
                 <div className="m">
-                  {a.workspaceName ?? a.projectName} · {a.source === 'desktop' ? 'Desktop' : 'terminal'}
-                  {a.inJarvis ? ' · Jarvis' : ''} · {timeAgo(a.lastEventAt)}
+                  {a.workspaceName ?? a.projectName}
+                  {a.inJarvis ? ' · Jarvis' : ' · terminal'} · {timeAgo(a.lastEventAt)}
                 </div>
               </div>
             </div>

@@ -3,18 +3,18 @@
   "productName": "Jarvis WorkSpace",
   "version": "0.1.0",
   "description": "Jarvis WorkSpace — central de comando para sessões do Claude Code",
+  "desktopName": "jarvis-workspace.desktop",
   "main": "out/main/index.js",
   "private": true,
   "scripts": {
-    "dev": "electron-vite dev",
+    "dev": "electron-vite dev --noSandbox",
     "build": "electron-vite build",
-    "start": "electron-vite preview",
+    "start": "electron-vite preview --noSandbox",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "postinstall": "electron-rebuild -f -w node-pty",
-    "dist": "electron-vite build && electron-builder --mac --arm64",
+    "dist": "electron-vite build && electron-builder --linux AppImage deb",
     "icon": "electron scripts/render-icon.cjs",
-    "install:app": "./scripts/install-app.sh",
-    "build:native": "swiftc -O native/speech.swift -o resources/bin/jarvis-speech"
+    "install:app": "./scripts/install-app.sh"
   },
   "devDependencies": {
     "@electron/rebuild": "^4.2.1",
@@ -59,34 +59,27 @@
     "asarUnpack": [
       "node_modules/node-pty/**"
     ],
-    "mac": {
-      "target": [
-        {
-          "target": "dir",
-          "arch": [
-            "arm64"
-          ]
-        }
-      ],
-      "icon": "build/icon.png",
-      "category": "public.app-category.developer-tools",
-      "identity": null,
-      "darkModeSupport": true,
-      "extendInfo": {
-        "NSMicrophoneUsageDescription": "O Jarvis usa o microfone para os comandos por voz.",
-        "NSSpeechRecognitionUsageDescription": "O Jarvis transcreve sua voz no próprio Mac para executar comandos e ditar mensagens."
-      }
-    },
     "extraResources": [
       {
         "from": "resources",
         "to": ".",
         "filter": [
-          "*.png",
-          "bin/*"
+          "*.png"
         ]
       }
-    ]
+    ],
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "icon": "build/icon.png",
+      "category": "Development",
+      "executableName": "jarvis-workspace",
+      "synopsis": "Central de comando para sessões do Claude Code",
+      "maintainer": "Jarvis WorkSpace <jarvis-workspace@localhost>",
+      "syncDesktopName": true
+    }
   },
   "author": "cauamgs"
 }

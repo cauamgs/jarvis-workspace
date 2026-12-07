@@ -20,12 +20,12 @@ export function cleanEnv(base: NodeJS.ProcessEnv = process.env): Record<string, 
 let cached: Promise<{ env: Record<string, string>; claudePath: string | null }> | null = null
 
 /**
- * Ambiente do shell de login do usuário (PATH do nvm, homebrew etc.) e o caminho do `claude`.
- * Apps abertos pelo Finder recebem só um PATH mínimo.
+ * Ambiente do shell de login do usuário (PATH do nvm, ~/.local/bin etc.) e o caminho do `claude`.
+ * Apps abertos pelo menu de aplicativos não carregam o ~/.bashrc e recebem só o PATH da sessão gráfica.
  */
 export function loginShellEnv(): Promise<{ env: Record<string, string>; claudePath: string | null }> {
   cached ??= new Promise((resolve) => {
-    const shell = process.env.SHELL || '/bin/zsh'
+    const shell = process.env.SHELL || '/bin/bash'
     const marker = '__JARVIS_ENV__'
     execFile(
       shell,

@@ -5,7 +5,7 @@ const MODULES: { id: ModuleId | 'projects'; icon: string; label: string; soon?: 
   { id: 'ops', icon: '⌬', label: 'Operações' },
   { id: 'memory', icon: '❖', label: 'Memória' },
   { id: 'lab', icon: '⚗', label: 'Lab MCP' },
-  { id: 'system', icon: '◔', label: 'Sistema' },
+  { id: 'system', icon: '⚙', label: 'Sistema' },
   { id: 'projects', icon: '⎇', label: 'Projetos' },
   { id: 'automation', icon: '⚡', label: 'Automação' }
 ]

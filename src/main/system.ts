@@ -5,8 +5,8 @@ import type { ContainerInfo, DockerState, ListeningPort, ProcessInfo, SystemSnap
 import { loginShellEnv } from './shellEnv'
 
 /**
- * Coleta de métricas do macOS para o painel do sistema. Usa só ferramentas nativas
- * (vm_stat, pmset, netstat, lsof, ps) e o CLI do docker (OrbStack/Docker Desktop).
+ * Coleta de métricas do Linux para o painel do sistema. Lê /proc e /sys direto
+ * (memória, bateria, rede) e usa lsof, ps e o CLI do docker.
  */
 
 function run(cmd: string, args: string[], timeout = 8000): Promise<string> {
@@ -47,67 +47,113 @@ function sampleCpu(): { total: number; cores: number[] } {
   return { total: Math.round(cores.reduce((a, b) => a + b, 0) / Math.max(1, cores.length)), cores }
 }
 
-// ---------- memória (vm_stat, como o Monitor de Atividade) ----------
+// ---------- memória (/proc/meminfo, como o `free`) ----------
 
-async function sampleMemory(): Promise<{ used: number; total: number; compressed: number; pressure: number }> {
-  const out = await run('vm_stat', [])
-  const pageSize = Number(/page size of (\d+)/.exec(out)?.[1] ?? 16384)
-  const pages = (label: string): number => Number(new RegExp(`${label}:\\s+(\\d+)`).exec(out)?.[1] ?? 0)
-  const anonymous = pages('Anonymous pages')
-  const purgeable = pages('Pages purgeable')
-  const wired = pages('Pages wired down')
-  const compressed = pages('Pages occupied by compressor')
-  // Memória usada = memória de apps + wired + comprimida.
-  const app = Math.max(0, (anonymous || pages('Pages active')) - purgeable)
-  const total = totalmem()
-  const used = Math.min(total, (app + wired + compressed) * pageSize)
-  return { used, total, compressed: compressed * pageSize, pressure: Math.round((used / total) * 100) }
+async function readMeminfo(): Promise<Map<string, number>> {
+  const map = new Map<string, number>()
+  const text = await fs.readFile('/proc/meminfo', 'utf8').catch(() => '')
+  for (const line of text.split('\n')) {
+    const m = /^(\w+):\s+(\d+)(?:\s+kB)?/.exec(line)
+    if (m) map.set(m[1], Number(m[2]) * 1024)
+  }
+  return map
+}
+
+async function sampleMemory(): Promise<SystemSnapshot['memory']> {
+  const mi = await readMeminfo()
+  const total = mi.get('MemTotal') || totalmem()
+  // Usada = total − disponível (o cache que o kernel libera sob demanda não conta).
+  const available = mi.get('MemAvailable') ?? mi.get('MemFree') ?? 0
+  const used = Math.max(0, total - available)
+  const swap = Math.max(0, (mi.get('SwapTotal') ?? 0) - (mi.get('SwapFree') ?? 0))
+  return { used, total, swap, percent: Math.round((used / total) * 100) }
 }
 
 // ---------- disco ----------
 
 async function sampleDisk(): Promise<{ used: number; total: number }> {
   try {
-    // No macOS os dados do usuário ficam no volume Data.
-    const s = await fs.statfs('/System/Volumes/Data').catch(() => fs.statfs('/'))
-    const total = s.blocks * s.bsize
-    return { used: total - s.bavail * s.bsize, total }
+    // Mesma conta do `df`: o espaço reservado ao root (5% no ext4) não entra no total nem no livre.
+    const s = await fs.statfs('/')
+    const used = (s.blocks - s.bfree) * s.bsize
+    return { used, total: used + s.bavail * s.bsize }
   } catch {
     return { used: 0, total: 0 }
   }
 }
 
-// ---------- bateria ----------
+// ---------- bateria (/sys/class/power_supply) ----------
+
+const POWER_DIR = '/sys/class/power_supply'
+
+const readSys = (dir: string, file: string): Promise<string> =>
+  fs.readFile(`${dir}/${file}`, 'utf8').then((s) => s.trim(), () => '')
 
 async function sampleBattery(): Promise<SystemSnapshot['battery']> {
-  const out = await run('pmset', ['-g', 'batt'])
-  const m = /(\d+)%;\s*([^;]+);\s*([^\s]+)?/.exec(out)
-  if (!m) return null
-  const state = m[2].trim()
-  return {
-    percent: Number(m[1]),
-    charging: state === 'charging' || state === 'charged' || state === 'finishing charge',
-    source: out.includes("'AC Power'") ? 'ac' : 'battery',
-    remaining: m[3] && /^\d+:\d+$/.test(m[3]) ? m[3] : undefined
+  let names: string[] = []
+  try {
+    names = await fs.readdir(POWER_DIR)
+  } catch {
+    return null
   }
+  let battery: string | null = null
+  let ac = false
+  for (const n of names) {
+    const dir = `${POWER_DIR}/${n}`
+    const type = await readSys(dir, 'type')
+    // Baterias de periféricos (mouse, fone) têm scope=Device e não são a bateria do notebook.
+    if (type === 'Battery' && !battery && (await readSys(dir, 'scope')) !== 'Device') battery = dir
+    else if ((type === 'Mains' || type.startsWith('USB')) && (await readSys(dir, 'online')) === '1') ac = true
+  }
+  if (!battery) return null
+  const status = await readSys(battery, 'status')
+  const percent = Number(await readSys(battery, 'capacity'))
+  if (!Number.isFinite(percent)) return null
+  const charging = status === 'Charging' || status === 'Full'
+  // Tempo restante: energia (µWh) / potência (µW), ou carga (µAh) / corrente (µA).
+  const num = async (f: string): Promise<number> => Number(await readSys(battery!, f)) || 0
+  const [eNow, eFull, pNow] = await Promise.all([num('energy_now'), num('energy_full'), num('power_now')])
+  const [cNow, cFull, iNow] = eNow ? [0, 0, 0] : await Promise.all([num('charge_now'), num('charge_full'), num('current_now')])
+  const now = eNow || cNow
+  const full = eFull || cFull
+  const rate = eNow ? pNow : iNow
+  let remaining: string | undefined
+  if (rate > 0 && status === 'Discharging') remaining = hours(now / rate)
+  else if (rate > 0 && status === 'Charging' && full > now) remaining = hours((full - now) / rate)
+  return { percent: Math.round(percent), charging, source: ac || status === 'Charging' || status === 'Full' ? 'ac' : 'battery', remaining }
 }
 
-// ---------- rede (bytes da interface principal, em taxa) ----------
+function hours(h: number): string | undefined {
+  if (!Number.isFinite(h) || h <= 0 || h > 48) return undefined
+  const min = Math.round(h * 60)
+  return `${Math.floor(min / 60)}:${String(min % 60).padStart(2, '0')}`
+}
+
+// ---------- rede (/proc/net/dev, interfaces físicas, em taxa) ----------
 
 let prevNet: { at: number; rx: number; tx: number } | null = null
+const physical = new Map<string, boolean>()
+
+async function isPhysical(iface: string): Promise<boolean> {
+  // Interfaces físicas (Wi-Fi, cabo, adaptador USB) têm `device` no sysfs; lo, docker0, veth* e VPNs não.
+  let v = physical.get(iface)
+  if (v === undefined) {
+    v = await fs.access(`/sys/class/net/${iface}/device`).then(() => true, () => false)
+    physical.set(iface, v)
+  }
+  return v
+}
 
 async function sampleNetwork(): Promise<{ rxPerSec: number; txPerSec: number }> {
-  const out = await run('netstat', ['-ib'])
+  const text = await fs.readFile('/proc/net/dev', 'utf8').catch(() => '')
   let rx = 0
   let tx = 0
-  const seen = new Set<string>()
-  for (const line of out.split('\n').slice(1)) {
-    const c = line.trim().split(/\s+/)
-    // Só a linha <Link#> de cada interface física/ativa (en*), para não contar duas vezes.
-    if (c.length < 11 || !/^en\d/.test(c[0]) || !c[2].startsWith('<Link') || seen.has(c[0])) continue
-    seen.add(c[0])
-    rx += Number(c[6]) || 0
-    tx += Number(c[9]) || 0
+  for (const line of text.split('\n').slice(2)) {
+    const m = /^\s*([^:\s]+):\s*(.*)$/.exec(line)
+    if (!m || !(await isPhysical(m[1]))) continue
+    const c = m[2].trim().split(/\s+/)
+    rx += Number(c[0]) || 0
+    tx += Number(c[8]) || 0
   }
   const now = Date.now()
   const prev = prevNet
@@ -174,24 +220,69 @@ async function processArgs(pids: number[]): Promise<Map<number, string>> {
 
 // ---------- processos ----------
 
+/** CPU acumulada (ticks) de cada processo na última amostra, para calcular o uso atual. */
+let prevTicks: { at: number; ticks: Map<number, number> } | null = null
+const CLK_TCK = 100
+
+async function readTicks(pids: number[]): Promise<Map<number, number>> {
+  const map = new Map<number, number>()
+  await Promise.all(
+    pids.map(async (pid) => {
+      const stat = await fs.readFile(`/proc/${pid}/stat`, 'utf8').catch(() => '')
+      // O nome (2º campo) pode ter espaços e parênteses: os números vêm depois do último ")".
+      const rest = stat.slice(stat.lastIndexOf(')') + 2).split(' ')
+      const ticks = Number(rest[11]) + Number(rest[12]) // utime + stime
+      if (Number.isFinite(ticks)) map.set(pid, ticks)
+    })
+  )
+  return map
+}
+
 export async function processes(): Promise<ProcessInfo[]> {
-  const out = await run('ps', ['-Ao', 'pid=,ppid=,pcpu=,pmem=,rss=,etime=,user=,comm='])
+  // No Linux `comm` é só o nome curto (pode ter espaços): fica por último; a linha de comando vem à parte.
+  const [out, args] = await Promise.all([
+    run('ps', ['-Ao', 'pid=,ppid=,pcpu=,pmem=,rss=,etime=,user:32=,comm=']),
+    run('ps', ['-Ao', 'pid=,args='])
+  ])
+  const cmdline = new Map<number, string>()
+  for (const line of args.split('\n')) {
+    const m = /^\s*(\d+)\s+(.*)$/.exec(line)
+    if (m) cmdline.set(Number(m[1]), m[2].trim())
+  }
   const list: ProcessInfo[] = []
   for (const line of out.split('\n')) {
     const m = /^\s*(\d+)\s+(\d+)\s+([\d.]+)\s+([\d.]+)\s+(\d+)\s+(\S+)\s+(\S+)\s+(.*)$/.exec(line)
     if (!m) continue
-    const path = m[8].trim()
+    const pid = Number(m[1])
+    const ppid = Number(m[2])
+    const name = m[8].trim()
+    // Os `ps` da própria coleta.
+    if (ppid === process.pid && name === 'ps') continue
     list.push({
-      pid: Number(m[1]),
-      ppid: Number(m[2]),
+      pid,
+      ppid,
       cpu: Number(m[3]),
       mem: Number(m[4]),
       rss: Number(m[5]) * 1024,
       elapsed: m[6],
       user: m[7],
-      name: path.split('/').pop() || path,
-      path
+      name,
+      path: cmdline.get(pid) || name
     })
+  }
+  // O %CPU do `ps` no Linux é a média desde o início do processo; o uso atual sai da diferença
+  // de ticks entre esta amostra e a anterior (como o top). Na primeira amostra fica a média.
+  const now = Date.now()
+  const ticks = await readTicks(list.map((p) => p.pid))
+  const prev = prevTicks
+  prevTicks = { at: now, ticks }
+  if (prev && now > prev.at) {
+    const dt = (now - prev.at) / 1000
+    for (const p of list) {
+      const a = prev.ticks.get(p.pid)
+      const b = ticks.get(p.pid)
+      if (a !== undefined && b !== undefined) p.cpu = Math.round(((b - a) / CLK_TCK / dt) * 1000) / 10
+    }
   }
   return list
 }
@@ -208,7 +299,7 @@ export function killProcess(pid: number, force: boolean): { ok: boolean; error?:
   }
 }
 
-// ---------- Docker / OrbStack ----------
+// ---------- Docker ----------
 
 export async function docker(): Promise<DockerState> {
   const { env } = await loginShellEnv()
@@ -257,10 +348,21 @@ export async function dockerLogs(id: string): Promise<string> {
   return r.out
 }
 
-/** Liga o motor de containers: OrbStack se existir, senão Docker Desktop. */
+/**
+ * Liga o motor de containers: Docker rootless ou Docker Desktop (serviços do usuário) e,
+ * por último, o serviço do sistema — este pede a senha pelo diálogo do polkit.
+ */
 export async function startDockerEngine(): Promise<{ ok: boolean; error?: string }> {
-  const orb = await runResult('orb', ['start'], 60000)
-  if (orb.ok) return { ok: true }
-  const desktop = await runResult('open', ['-a', 'Docker'], 10000)
-  return desktop.ok ? { ok: true } : { ok: false, error: orb.out || desktop.out }
+  const attempts: string[][] = [
+    ['--user', 'start', 'docker'],
+    ['--user', 'start', 'docker-desktop'],
+    ['start', 'docker']
+  ]
+  let last = ''
+  for (const args of attempts) {
+    const r = await runResult('systemctl', args, 90000)
+    if (r.ok) return { ok: true }
+    last = r.out
+  }
+  return { ok: false, error: last || 'Não foi possível iniciar o Docker.' }
 }

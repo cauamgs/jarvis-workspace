@@ -1,7 +1,7 @@
 import type { SessionInfo, Workspace } from '@shared/types'
 
 export const WS_COLORS = ['#00e5ff', '#3dffb0', '#ffb627', '#ff3b5c', '#b98bff', '#4d8dff', '#ff7ad9', '#e8f0f2']
-export const WS_ICONS = ['◆', '⬢', '▲', '●', '✦', '⌘', '⚡', '☢', '⚙', '✪', '◈', '⟁']
+export const WS_ICONS = ['◆', '⬢', '▲', '●', '✦', '⬡', '⚡', '☢', '⚙', '✪', '◈', '⟁']
 
 export function inWorkspace(ws: Workspace, s: SessionInfo): boolean {
   return ws.sessionIds.includes(s.id) || ws.autoPaths.some((p) => s.projectPath === p || s.projectPath.startsWith(p + '/'))

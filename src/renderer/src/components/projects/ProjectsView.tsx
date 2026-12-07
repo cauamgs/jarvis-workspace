@@ -181,14 +181,14 @@ function ProjectPanel({
       : p.web && p.branch && p.provider === 'github'
         ? `${p.web}/compare/${encodeURIComponent(p.branch)}?expand=1`
         : undefined
-  const live = sessions.filter((s) => !s.archived).sort((a, b) => b.lastActivityAt - a.lastActivityAt)
+  const live = [...sessions].sort((a, b) => b.lastActivityAt - a.lastActivityAt)
 
   return (
     <section className="panel proj-detail">
       <div className="detail-head">
         <h1 style={{ cursor: 'default' }}>{p.name}</h1>
         <div className="kv">
-          <span className="path" onClick={() => window.jarvis.projOpen(p.path, 'finder')} title="Abrir no Finder">
+          <span className="path" onClick={() => window.jarvis.projOpen(p.path, 'files')} title="Abrir no gerenciador de arquivos">
             <b>PASTA</b>{p.path.replace(window.jarvis.homeDir, '~')}
           </span>
           <span><b>BRANCH</b>{p.branch}{p.upstream && <span className="dim"> → {p.upstream}</span>}</span>

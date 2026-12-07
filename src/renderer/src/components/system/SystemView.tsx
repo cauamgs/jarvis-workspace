@@ -4,8 +4,8 @@ import type { ContainerInfo, DockerState, ListeningPort, ProcessInfo, SystemSnap
 import { fmtBytes, fmtRate, levelOf, RingGauge, Sparkline } from './Gauges'
 
 const HISTORY = 60
-/** Processos do macOS que escutam portas mas não interessam no dia a dia. */
-const SYSTEM_LISTENERS = new Set(['ControlCenter', 'rapportd', 'sharingd', 'identityservicesd', 'remoted', 'launchd', 'AirPlayUIAgent'])
+/** Serviços do Linux que escutam portas mas não interessam no dia a dia. */
+const SYSTEM_LISTENERS = new Set(['systemd', 'systemd-resolve', 'systemd-resolved', 'cupsd', 'cups-browsed', 'avahi-daemon', 'dnsmasq', 'chronyd', 'rpcbind', 'sshd', 'kdeconnectd', 'gsd-sharing'])
 
 function usePoll<T>(fn: () => Promise<T>, ms: number): [T | null, () => void] {
   const [data, setData] = useState<T | null>(null)
@@ -54,7 +54,7 @@ export function SystemView(): React.JSX.Element {
     const push = (a: number[], v: number): number[] => [...a, v].slice(-HISTORY)
     setHist((h) => ({
       cpu: push(h.cpu, snap.cpu.total),
-      mem: push(h.mem, snap.memory.pressure),
+      mem: push(h.mem, snap.memory.percent),
       rx: push(h.rx, snap.network.rxPerSec),
       tx: push(h.tx, snap.network.txPerSec)
     }))
@@ -90,7 +90,7 @@ export function SystemView(): React.JSX.Element {
 
 function Gauges({ snap, hist }: { snap: SystemSnapshot | null; hist: { cpu: number[]; mem: number[]; rx: number[]; tx: number[] } }): React.JSX.Element {
   if (!snap) return <div className="sys-gauges panel"><div className="empty">Coletando telemetria…</div></div>
-  const memPct = snap.memory.pressure
+  const memPct = snap.memory.percent
   const diskPct = snap.disk.total ? Math.round((snap.disk.used / snap.disk.total) * 100) : 0
   const bat = snap.battery
   return (
@@ -106,7 +106,7 @@ function Gauges({ snap, hist }: { snap: SystemSnapshot | null; hist: { cpu: numb
         <RingGauge label="Memória" value={memPct} display={`${memPct}%`} sub={`${fmtBytes(snap.memory.used)} / ${fmtBytes(snap.memory.total, 0)}`} level={levelOf(memPct, 80, 92)} />
         <Sparkline values={hist.mem} max={100} format={(v) => `${Math.round(v)}%`} />
         <div className="tile-foot">
-          <span>COMPRIMIDA</span> {fmtBytes(snap.memory.compressed)}
+          <span>SWAP</span> {fmtBytes(snap.memory.swap)}
         </div>
       </div>
       <div className="panel tile">
@@ -179,7 +179,7 @@ function PortsPanel({ ports, onKill }: { ports: ListeningPort[] | null; onKill: 
       <div className="panel-header">
         Portas em uso
         <span className="count">{String(shown.length).padStart(2, '0')}</span>
-        <button className={`chip${hideSystem ? ' on' : ''}`} onClick={() => setHideSystem((v) => !v)} title="Esconde portas do macOS e portas efêmeras">
+        <button className={`chip${hideSystem ? ' on' : ''}`} onClick={() => setHideSystem((v) => !v)} title="Esconde portas de serviços do sistema e portas efêmeras">
           Só desenvolvimento
         </button>
       </div>
@@ -261,11 +261,11 @@ function DockerPanel({
       </div>
       <div className="panel-body">
         {docker === null && <div className="empty">Verificando Docker…</div>}
-        {docker?.status === 'missing' && <div className="empty">Docker/OrbStack não instalado</div>}
+        {docker?.status === 'missing' && <div className="empty">Docker não instalado</div>}
         {docker?.status === 'stopped' && (
           <div className="docker-off">
             <div className="docker-off-title">MOTOR DE CONTAINERS DESLIGADO</div>
-            <p>O OrbStack (ou Docker Desktop) não está rodando.</p>
+            <p>O Docker não está rodando (ou seu usuário não está no grupo <code>docker</code>).</p>
             <button
               className="btn primary"
               disabled={busy === 'engine'}
@@ -277,7 +277,7 @@ function DockerPanel({
                 refresh()
               }}
             >
-              {busy === 'engine' ? 'Iniciando…' : '▶ Iniciar OrbStack'}
+              {busy === 'engine' ? 'Iniciando…' : '▶ Iniciar Docker'}
             </button>
           </div>
         )}
@@ -371,7 +371,7 @@ function ProcessesPanel({ procs, onKill }: { procs: ProcessInfo[] | null; onKill
               <tr key={p.pid} title={p.path}>
                 <td>
                   {p.name}
-                  {/claude/i.test(p.name) && <span className="badge desktop" style={{ marginLeft: 8 }}>CLAUDE</span>}
+                  {/claude/i.test(p.name) && <span className="badge claude" style={{ marginLeft: 8 }}>CLAUDE</span>}
                 </td>
                 <td className="mono dim">{p.pid}</td>
                 <td className="num mono">

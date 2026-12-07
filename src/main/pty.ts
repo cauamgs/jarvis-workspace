@@ -27,9 +27,9 @@ export class PtyManager {
     if (existing) return { replay: existing.buffer }
 
     if (!existsSync(cwd)) throw new Error(`A pasta desta sessão não existe mais: ${cwd}`)
-    const shell = process.env.SHELL || '/bin/zsh'
+    const shell = process.env.SHELL || '/bin/bash'
     const args = resumeId ? `--resume ${resumeId}` : newSessionId ? `--session-id ${newSessionId}` : ''
-    // Shell de login interativo: o app aberto pelo Finder não herda o PATH do usuário.
+    // Shell de login interativo: o app aberto pelo menu de aplicativos não herda o PATH do ~/.bashrc (nvm etc.).
     const proc = pty.spawn(shell, ['-l', '-i', '-c', `exec claude ${args}`], {
       name: 'xterm-256color',
       cols: 120,

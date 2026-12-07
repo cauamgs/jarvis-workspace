@@ -61,14 +61,13 @@ export function SessionHeader({ session: s, workspaces, ...p }: Props): React.JS
         </h1>
       )}
       <div className="kv">
-        <span className="path" onClick={() => window.jarvis.openInFinder(s.projectPath)} title="Abrir no Finder">
+        <span className="path" onClick={() => window.jarvis.openFolder(s.projectPath)} title="Abrir no gerenciador de arquivos">
           <b>PROJETO</b>{shortPath(s.projectPath, home)}
         </span>
         {s.branch && <span><b>BRANCH</b>{s.branch}</span>}
         {s.model && <span><b>MODELO</b>{s.model}</span>}
         <span><b>MSGS</b>{s.messageCount}</span>
         <span><b>ATIVIDADE</b>{timeAgo(s.lastActivityAt)}</span>
-        <span><b>ORIGEM</b>{s.source === 'desktop' ? 'Claude Desktop' : 'Terminal'}</span>
       </div>
       <div className="actions">
         {p.hasChat && (

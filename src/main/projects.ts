@@ -1,13 +1,33 @@
-import { execFile } from 'node:child_process'
-import { promises as fs } from 'node:fs'
+import { execFile, spawn } from 'node:child_process'
+import { promises as fs, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
 import type { CommitInfo, ProjectDetail, ProjectInfo } from '@shared/types'
+import { shell } from 'electron'
 import { loginShellEnv } from './shellEnv'
 
-/** Pastas varridas atrás de repositórios Git (até 2 níveis abaixo). */
-export const DEFAULT_ROOTS = [join(homedir(), 'Documents'), join(homedir(), 'Developer'), join(homedir(), 'Projects')]
-const SKIP = new Set(['node_modules', '.git', 'Library', 'dist', 'build', 'out', 'vendor', '.venv', 'venv', 'target', '.next'])
+const HOME = homedir()
+
+/** Pasta de documentos do XDG (ex.: ~/Documentos no Ubuntu em português). */
+function xdgDocuments(): string | null {
+  try {
+    const text = readFileSync(join(process.env.XDG_CONFIG_HOME || join(HOME, '.config'), 'user-dirs.dirs'), 'utf8')
+    const m = /^XDG_DOCUMENTS_DIR="(.+)"$/m.exec(text)
+    return m ? m[1].replace(/^\$HOME/, HOME) : null
+  } catch {
+    return null
+  }
+}
+
+/** Pastas varridas atrás de repositórios Git, com a profundidade de cada uma. */
+export const DEFAULT_ROOTS: { path: string; depth: number }[] = [
+  // Projetos direto na home (~/meu-projeto) ou um nível abaixo (~/code/meu-projeto).
+  { path: HOME, depth: 2 },
+  ...[...new Set([xdgDocuments(), join(HOME, 'Documents'), join(HOME, 'Projects'), join(HOME, 'Projetos')])]
+    .filter((p): p is string => !!p)
+    .map((path) => ({ path, depth: 3 }))
+]
+const SKIP = new Set(['node_modules', '.git', 'snap', 'dist', 'build', 'out', 'vendor', '.venv', 'venv', 'target', '.next'])
 
 function git(cwd: string, args: string[], timeout = 15000): Promise<{ ok: boolean; out: string }> {
   return loginShellEnv().then(
@@ -25,7 +45,7 @@ function git(cwd: string, args: string[], timeout = 15000): Promise<{ ok: boolea
 }
 
 /** Varre as raízes atrás de pastas com .git (sem entrar em worktrees do Claude nem node_modules). */
-export async function discoverRepos(roots: string[], extra: string[]): Promise<string[]> {
+export async function discoverRepos(roots: { path: string; depth: number }[], extra: string[]): Promise<string[]> {
   const found = new Set<string>()
   async function walk(dir: string, depth: number): Promise<void> {
     let entries: import('node:fs').Dirent[]
@@ -34,7 +54,8 @@ export async function discoverRepos(roots: string[], extra: string[]): Promise<s
     } catch {
       return
     }
-    if (entries.some((e) => e.name === '.git')) {
+    // A própria home não conta como repositório (ex.: dotfiles versionados em ~).
+    if (dir !== HOME && entries.some((e) => e.name === '.git')) {
       found.add(dir)
       return
     }
@@ -45,7 +66,7 @@ export async function discoverRepos(roots: string[], extra: string[]): Promise<s
         .map((e) => walk(join(dir, e.name), depth - 1))
     )
   }
-  await Promise.all(roots.map((r) => walk(r, 3)))
+  await Promise.all(roots.map((r) => walk(r.path, r.depth)))
   for (const p of extra) {
     if (p.includes('/.claude/worktrees/')) continue
     try {
@@ -190,11 +211,31 @@ export async function checkout(path: string, branch: string): Promise<{ ok: bool
   return git(path, ['switch', branch], 30000)
 }
 
-/** Abre a pasta num app (Finder, Terminal, VS Code). */
-export function openWith(path: string, app: 'finder' | 'terminal' | 'vscode'): void {
-  loginShellEnv().then(({ env }) => {
-    if (app === 'vscode') execFile('code', [path], { env }, (err) => err && execFile('open', ['-a', 'Visual Studio Code', path]))
-    else if (app === 'terminal') execFile('open', ['-a', 'Terminal', path])
-    else execFile('open', [path])
+/** Terminais tentados em ordem (Ptyxis é o padrão do Ubuntu atual; GNOME Terminal nas versões anteriores). */
+const TERMINALS: ((dir: string) => [string, string[]])[] = [
+  (dir) => ['ptyxis', ['--new-window', '--working-directory', dir]],
+  (dir) => ['gnome-terminal', [`--working-directory=${dir}`]],
+  (dir) => ['kgx', [`--working-directory=${dir}`]],
+  () => ['x-terminal-emulator', []]
+]
+
+export function openWith(path: string, app: 'files' | 'terminal' | 'vscode'): void {
+  if (app === 'files') {
+    void shell.openPath(path)
+    return
+  }
+  void loginShellEnv().then(({ env }) => {
+    if (app === 'vscode') {
+      execFile('code', [path], { env }, (err) => err && void shell.openPath(path))
+      return
+    }
+    const tryNext = (i: number): void => {
+      if (i >= TERMINALS.length) return
+      const [cmd, args] = TERMINALS[i](path)
+      const child = spawn(cmd, args, { cwd: path, env, detached: true, stdio: 'ignore' })
+      child.on('error', () => tryNext(i + 1))
+      child.unref()
+    }
+    tryNext(0)
   })
 }

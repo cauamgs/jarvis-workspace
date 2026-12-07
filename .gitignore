@@ -1,6 +1,4 @@
 node_modules
 out
 dist
-.DS_Store
 *.log
-resources/bin/

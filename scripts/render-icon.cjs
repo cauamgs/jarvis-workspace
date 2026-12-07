@@ -1,6 +1,7 @@
 // Renderiza os ícones SVG em PNG (com transparência) usando o próprio Electron:
-//   build/icon.svg      → build/icon.png (1024px, ícone do app)
-//   resources/tray.svg  → resources/trayTemplate.png (18px) e @2x (36px), ícone da barra de menu
+//   build/icon.svg           → build/icon.png (1024px, ícone do pacote) e resources/icon.png (256px, ícone da janela)
+//   resources/tray.svg       → resources/tray.png (36px, ícone da bandeja do GNOME)
+//   resources/trayAlert.svg  → resources/trayAlert.png (36px, bandeja com permissões pendentes)
 const { app, BrowserWindow } = require('electron')
 const fs = require('node:fs')
 const path = require('node:path')
@@ -8,8 +9,9 @@ const path = require('node:path')
 const root = path.join(__dirname, '..')
 const jobs = [
   ['build/icon.svg', 'build/icon.png', 1024],
-  ['resources/tray.svg', 'resources/trayTemplate.png', 18],
-  ['resources/tray.svg', 'resources/trayTemplate@2x.png', 36]
+  ['build/icon.svg', 'resources/icon.png', 256],
+  ['resources/tray.svg', 'resources/tray.png', 36],
+  ['resources/trayAlert.svg', 'resources/trayAlert.png', 36]
 ]
 
 app.whenReady().then(async () => {

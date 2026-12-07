@@ -28,7 +28,7 @@ function describe(t: ToolUse): { icon: string; label: string; summary: string } 
     case 'Bash':
       return { icon: '❯', label: 'Terminal', summary: str(r.description) || str(r.command) }
     case 'Monitor':
-      return { icon: '◔', label: 'Monitor', summary: str(r.description) || str(r.command) }
+      return { icon: '◉', label: 'Monitor', summary: str(r.description) || str(r.command) }
     case 'Edit':
     case 'MultiEdit':
       return { icon: '✎', label: 'Editar', summary: base(str(r.file_path)) }

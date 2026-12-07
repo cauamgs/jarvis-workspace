@@ -1,5 +1,6 @@
 import { app, Menu, nativeImage, Tray, type MenuItemConstructorOptions } from 'electron'
 import { join } from 'node:path'
+import * as autostart from './autostart'
 import type { NavRequest, SessionInfo, Workspace } from '@shared/types'
 
 export interface TrayState {
@@ -27,26 +28,50 @@ function label(s: SessionInfo): string {
   return `${t}  ·  ${s.projectName}`
 }
 
-/** Ícone do reator na barra de menu do macOS. O menu é montado na hora do clique, sempre atualizado. */
+/**
+ * Ícone do reator na bandeja do GNOME (AppIndicator). No Linux o menu não é montado no clique:
+ * ele é fixado com setContextMenu e reconstruído quando o estado muda (refresh).
+ */
 export class JarvisTray {
   private tray: Tray | null = null
+  private pendingCount = 0
+  private timer: NodeJS.Timeout | null = null
 
   constructor(private a: Actions) {}
 
-  create(): void {
+  private icon(alert: boolean): Electron.NativeImage {
     const dir = app.isPackaged ? process.resourcesPath : join(__dirname, '../../resources')
-    const icon = nativeImage.createFromPath(join(dir, 'trayTemplate.png'))
-    icon.setTemplateImage(true)
-    this.tray = new Tray(icon)
-    this.tray.setToolTip('Jarvis WorkSpace')
-    const open = (): void => this.tray?.popUpContextMenu(this.menu())
-    this.tray.on('click', open)
-    this.tray.on('right-click', open)
+    return nativeImage.createFromPath(join(dir, alert ? 'trayAlert.png' : 'tray.png'))
   }
 
-  /** Mostra quantas permissões aguardam o usuário ao lado do ícone. */
+  create(): void {
+    this.tray = new Tray(this.icon(false))
+    this.tray.setToolTip('Jarvis WorkSpace')
+    // Onde o clique simples chega (alguns painéis), abre a janela; o menu fica no clique do indicador.
+    this.tray.on('click', this.a.showMain)
+    this.render()
+  }
+
+  /** Pede a reconstrução do menu (agrupa chamadas próximas). */
+  refresh(): void {
+    if (this.timer) return
+    this.timer = setTimeout(() => {
+      this.timer = null
+      this.render()
+    }, 300)
+  }
+
+  private render(): void {
+    this.tray?.setContextMenu(this.menu())
+  }
+
+  /** Permissões aguardando o usuário: ícone com alerta, dica e item no menu. */
   setPending(count: number): void {
-    this.tray?.setTitle(count ? ` ${count}` : '', { fontType: 'monospacedDigit' })
+    if (count === this.pendingCount) return
+    if (!!count !== !!this.pendingCount) this.tray?.setImage(this.icon(count > 0))
+    this.pendingCount = count
+    this.tray?.setToolTip(count ? `Jarvis WorkSpace — ${count} permissão(ões) aguardando` : 'Jarvis WorkSpace')
+    this.refresh()
   }
 
   private menu(): Menu {
@@ -74,7 +99,7 @@ export class JarvisTray {
         items.push({ label: `${st.inJarvis.has(s.id) ? '◆' : '●'}  ${label(s)}`, click: open(s.id) })
     }
 
-    const recent = st.sessions.filter((s) => !s.archived && !running.includes(s) && !st.pending.has(s.id)).slice(0, 6)
+    const recent = st.sessions.filter((s) => !running.includes(s) && !st.pending.has(s.id)).slice(0, 6)
     if (recent.length) {
       items.push({ type: 'separator' }, { label: 'RECENTES', enabled: false })
       for (const s of recent) items.push({ label: label(s), click: open(s.id) })
@@ -93,13 +118,13 @@ export class JarvisTray {
     items.push(
       { type: 'separator' },
       {
-        label: 'Iniciar com o macOS',
+        label: 'Iniciar com o sistema',
         type: 'checkbox',
         enabled: app.isPackaged,
-        checked: app.getLoginItemSettings().openAtLogin,
-        click: (item) => app.setLoginItemSettings({ openAtLogin: item.checked })
+        checked: autostart.isEnabled(),
+        click: (item) => autostart.setEnabled(item.checked)
       },
-      { label: 'Sair do Jarvis', accelerator: 'Command+Q', click: () => app.quit() }
+      { label: 'Sair do Jarvis', click: () => app.quit() }
     )
     return Menu.buildFromTemplate(items)
   }
